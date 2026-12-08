@@ -22,6 +22,7 @@ from backend.bridge import (
     bridge_hub,
     get_bridge_model_name,
     get_bridge_timeout_seconds,
+    is_bridge_require_listener,
     is_local_bridge_enabled,
 )
 from backend.cli_providers import (
@@ -89,7 +90,11 @@ def _resolve_api_key(provider: str) -> str:
     if normalized == "openrouter":
         return os.getenv("OPENROUTER_API_KEY", "").strip()
     if normalized == "antigravity":
-        return "local-bridge" if is_local_bridge_enabled() else ""
+        if not is_local_bridge_enabled():
+            return ""
+        if is_bridge_require_listener() and not bridge_hub.is_listener_available():
+            return ""
+        return "local-bridge"
     if normalized == "agy_cli":
         return "local-cli" if is_agy_cli_enabled() else ""
     if normalized == "opencode":
@@ -115,19 +120,28 @@ def _default_model_for(provider: str) -> str:
 
 
 def get_configured_providers() -> list[ProviderSpec]:
-    """Return at most 2 configured providers: [primary, fallback]."""
+    """Return at most 2 active providers from [primary, fallback, backup]."""
     specs: list[ProviderSpec] = []
-    primary_name = _normalize_provider_name(os.getenv("PRIMARY_PROVIDER", "gemini"))
-    primary_model = os.getenv("PRIMARY_MODEL", "").strip() or _default_model_for(primary_name)
-    primary_key = _resolve_api_key(primary_name)
-    if primary_key:
-        specs.append(ProviderSpec(name=primary_name, model=primary_model, api_key=primary_key))
+    seen: set[tuple[str, str]] = set()
+    slots = [
+        ("PRIMARY_PROVIDER", "PRIMARY_MODEL", "gemini"),
+        ("FALLBACK_PROVIDER", "FALLBACK_MODEL", "groq"),
+        ("BACKUP_PROVIDER", "BACKUP_MODEL", ""),
+    ]
 
-    fallback_name = _normalize_provider_name(os.getenv("FALLBACK_PROVIDER", "groq"))
-    fallback_model = os.getenv("FALLBACK_MODEL", "").strip() or _default_model_for(fallback_name)
-    fallback_key = _resolve_api_key(fallback_name)
-    if fallback_key and (fallback_name != primary_name or fallback_model != primary_model):
-        specs.append(ProviderSpec(name=fallback_name, model=fallback_model, api_key=fallback_key))
+    for prov_env, model_env, default_prov in slots:
+        raw_name = os.getenv(prov_env, default_prov).strip()
+        if not raw_name:
+            continue
+        name = _normalize_provider_name(raw_name)
+        model = os.getenv(model_env, "").strip() or _default_model_for(name)
+        api_key = _resolve_api_key(name)
+        if not api_key or (name, model) in seen:
+            continue
+        seen.add((name, model))
+        specs.append(ProviderSpec(name=name, model=model, api_key=api_key))
+        if len(specs) >= 2:
+            break
 
     return specs
 

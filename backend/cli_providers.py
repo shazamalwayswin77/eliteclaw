@@ -13,7 +13,9 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
+import httpx
 
 from backend.prompts import SYSTEM_PROMPT
 from backend.schemas import LLMExtractionResult
@@ -97,11 +99,26 @@ def _ensure_sandbox_and_schema() -> Path:
     return _SCHEMA_PATH
 
 
+def _compact_system_prompt() -> str:
+    """Minify the pretty-printed JSON template in SYSTEM_PROMPT while keeping all rules intact."""
+    marker = "Return ONE valid JSON object (no markdown fences, no commentary):\n"
+    if marker not in SYSTEM_PROMPT:
+        return SYSTEM_PROMPT
+    head, json_block = SYSTEM_PROMPT.split(marker, 1)
+    compact_json = re.sub(r"\s*\n\s*", "", json_block).strip()
+    return f"{head}{marker}{compact_json}"
+
+
+_COMPACT_SYSTEM_PROMPT = _compact_system_prompt()
+
+
 def _build_cli_prompt(user_prompt: str) -> str:
+    use_compact = os.getenv("CLI_COMPACT_PROMPT", "true").strip().lower() not in {"0", "false", "no", "off"}
+    sys_prompt = _COMPACT_SYSTEM_PROMPT if use_compact else SYSTEM_PROMPT
     return (
         "Do NOT call any tools, read files, inspect directories, or run commands. "
         "Reply directly in a single turn with ONLY one valid JSON object matching the schema.\n\n"
-        f"{SYSTEM_PROMPT}\n\n{user_prompt}"
+        f"{sys_prompt}\n\n{user_prompt}"
     )
 
 
@@ -425,18 +442,120 @@ def _extract_opencode_text(stdout_text: str) -> str:
     raise CLIProviderError("opencode returned no extractable text output.")
 
 
-async def call_opencode_cli(
-    user_prompt: str,
+class _OpencodeHTTPFallback(RuntimeError):
+    """Signals that direct HTTP call could not match endpoint/schema; fall back cleanly to CLI."""
+
+
+def _split_opencode_model(model: str) -> tuple[dict[str, str] | None, str | None]:
+    raw = (model or "").strip()
+    if not raw or raw == "default":
+        return None, None
+    variant: str | None = None
+    if "#" in raw:
+        raw, variant = raw.split("#", 1)
+        variant = variant.strip() or None
+    if "/" in raw:
+        provider_id, model_id = raw.split("/", 1)
+        return {"providerID": provider_id.strip(), "modelID": model_id.strip()}, variant
+    return {"providerID": "opencode", "modelID": raw}, variant
+
+
+def _extract_opencode_http_text(body: object) -> str:
+    """Extract assistant text from OpenCode v2 HTTP `/message` responses (skipping reasoning)."""
+    data = body.get("data") if isinstance(body, dict) and "data" in body else body
+    candidates = data if isinstance(data, list) else [data]
+    chunks: list[str] = []
+
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        role_or_type = str(item.get("role") or item.get("type") or "").lower()
+        if role_or_type == "user":
+            continue
+        for key in ("parts", "content"):
+            parts = item.get(key)
+            if isinstance(parts, list):
+                for part in parts:
+                    if not isinstance(part, dict):
+                        continue
+                    ptype = str(part.get("type") or "").lower()
+                    if ptype in {"reasoning", "step-start", "step-finish"}:
+                        continue
+                    if isinstance(part.get("text"), str) and part["text"]:
+                        chunks.append(part["text"])
+            elif isinstance(parts, str) and parts.strip():
+                chunks.append(parts.strip())
+        if not chunks and isinstance(item.get("text"), str) and item["text"].strip():
+            chunks.append(item["text"].strip())
+        if not chunks and isinstance(item.get("response"), str) and item["response"].strip():
+            chunks.append(item["response"].strip())
+
+    combined = "".join(chunks).strip()
+    if combined:
+        return combined
+    if isinstance(data, dict) and "decision_areas" in data and "draft_brief" in data:
+        return json.dumps(data)
+    raise _OpencodeHTTPFallback("OpenCode HTTP response contained no extractable text parts.")
+
+
+async def _call_opencode_http(
+    server_url: str,
+    full_prompt: str,
     model: str,
     timeout_seconds: float,
 ) -> str:
-    """Invoke OpenCode v2 CLI (`opencode run --format json --archived`), attached to `opencode serve` when configured."""
-    if not is_opencode_enabled():
-        raise CLIProviderError("OpenCode CLI provider is disabled.")
+    """Call running `opencode serve` directly over HTTP, eliminating per-request CLI spawn."""
+    base = server_url.rstrip("/")
+    password = os.getenv("OPENCODE_PASSWORD", "").strip()
+    auth = httpx.BasicAuth("opencode", password) if password else None
+    model_obj, variant = _split_opencode_model(model)
 
-    _ensure_sandbox_and_schema()
-    full_prompt = _build_cli_prompt(user_prompt)
+    async with httpx.AsyncClient(timeout=timeout_seconds, auth=auth) as client:
+        create_resp = await client.post(f"{base}/api/session", json={"title": "BriefReady"})
+        if create_resp.status_code in {404, 405, 422}:
+            raise _OpencodeHTTPFallback(f"POST /api/session -> HTTP {create_resp.status_code}")
+        if create_resp.status_code == 401:
+            raise CLIProviderError("opencode serve rejected authentication (401); check OPENCODE_PASSWORD.")
+        create_resp.raise_for_status()
+        create_body = create_resp.json()
+        session_data = create_body.get("data") if isinstance(create_body, dict) and isinstance(create_body.get("data"), dict) else create_body
+        session_id = session_data.get("id") if isinstance(session_data, dict) else None
+        if not session_id:
+            raise _OpencodeHTTPFallback("OpenCode /api/session returned no session id.")
 
+        try:
+            payload: dict = {
+                "parts": [{"type": "text", "text": full_prompt}],
+                "agent": "build",
+            }
+            if model_obj is not None:
+                payload["model"] = model_obj
+            if variant:
+                payload["variant"] = variant
+
+            msg_resp = await client.post(
+                f"{base}/api/session/{session_id}/message",
+                json=payload,
+            )
+            if msg_resp.status_code in {400, 404, 405, 422}:
+                raise _OpencodeHTTPFallback(
+                    f"POST /api/session/{session_id}/message -> HTTP {msg_resp.status_code}"
+                )
+            msg_resp.raise_for_status()
+            return _extract_opencode_http_text(msg_resp.json())
+        finally:
+            try:
+                await client.delete(f"{base}/api/session/{session_id}", timeout=2.0)
+            except Exception:  # noqa: BLE001 — cleanup best-effort
+                pass
+
+
+async def _call_opencode_subprocess(
+    full_prompt: str,
+    server_url: str,
+    model: str,
+    timeout_seconds: float,
+) -> str:
     cmd = [
         get_opencode_bin(),
         "run",
@@ -445,7 +564,6 @@ async def call_opencode_cli(
         "--archived",
         "--auto",
     ]
-    server_url = os.getenv("OPENCODE_SERVER_URL", "").strip()
     if server_url:
         cmd.extend(["--server", server_url])
     else:
@@ -471,3 +589,38 @@ async def call_opencode_cli(
         raise CLIProviderError(f"opencode exited with {code}: {stderr[:300]}")
 
     return _extract_opencode_text(stdout)
+
+
+async def call_opencode_cli(
+    user_prompt: str,
+    model: str,
+    timeout_seconds: float,
+) -> str:
+    """Invoke OpenCode v2 via direct HTTP to `opencode serve` (auto-falling back to `opencode run`)."""
+    if not is_opencode_enabled():
+        raise CLIProviderError("OpenCode CLI provider is disabled.")
+
+    _ensure_sandbox_and_schema()
+    full_prompt = _build_cli_prompt(user_prompt)
+    server_url = os.getenv("OPENCODE_SERVER_URL", "").strip()
+    transport = os.getenv("OPENCODE_TRANSPORT", "auto").strip().lower() or "auto"
+
+    if server_url and transport in {"auto", "http"}:
+        try:
+            return await _call_opencode_http(
+                server_url=server_url,
+                full_prompt=full_prompt,
+                model=model,
+                timeout_seconds=timeout_seconds,
+            )
+        except _OpencodeHTTPFallback as exc:
+            if transport == "http":
+                raise CLIProviderError(str(exc)) from exc
+            logger.warning("OpenCode direct HTTP unavailable (%s); falling back to CLI run", exc)
+
+    return await _call_opencode_subprocess(
+        full_prompt=full_prompt,
+        server_url=server_url,
+        model=model,
+        timeout_seconds=timeout_seconds,
+    )

@@ -99,23 +99,33 @@ su - "$RUN_USER" -c "
 
 if [[ ! -f "$APP_DIR/.env" ]]; then
   OPENCODE_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+  BRIDGE_SEC="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
   cat > "$APP_DIR/.env" <<EOF
-PRIMARY_PROVIDER=agy_cli
+PRIMARY_PROVIDER=opencode
+ENABLE_OPENCODE_CLI=true
+OPENCODE_BIN=$OPENCODE_BIN
+OPENCODE_SERVER_URL=http://127.0.0.1:$OPENCODE_PORT
+OPENCODE_PASSWORD=$OPENCODE_PASS
+OPENCODE_MODEL=opencode/muse-ember-1.1-free
+OPENCODE_TRANSPORT=auto
+
+FALLBACK_PROVIDER=agy_cli
 ENABLE_AGY_CLI=true
 AGY_BIN=$AGY_BIN
 AGY_CLI_MODE=pool
 AGY_EFFORT=low
 AGY_MODEL=gemini-4-hydrogen-low
 
-FALLBACK_PROVIDER=opencode
-ENABLE_OPENCODE_CLI=true
-OPENCODE_BIN=$OPENCODE_BIN
-OPENCODE_SERVER_URL=http://127.0.0.1:$OPENCODE_PORT
-OPENCODE_PASSWORD=$OPENCODE_PASS
-OPENCODE_MODEL=opencode/muse-ember-1.1-free
+BACKUP_PROVIDER=agy_cli
+BACKUP_MODEL=gemini-4-hydrogen-low
 
 ENABLE_LOCAL_BRIDGE=false
+BRIDGE_REQUIRE_LISTENER=true
+BRIDGE_SECRET=$BRIDGE_SEC
+BRIDGE_TIMEOUT_SECONDS=25
+
 CLI_TIMEOUT_SECONDS=35
+CLI_COMPACT_PROMPT=true
 EOF
   chown "$RUN_USER:$RUN_USER" "$APP_DIR/.env"
   chmod 600 "$APP_DIR/.env"

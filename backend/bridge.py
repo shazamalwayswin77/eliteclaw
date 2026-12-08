@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+import hmac
 import json
 import logging
 import os
@@ -52,12 +53,23 @@ class LocalBridgeHub:
             self._loop = loop
             self._queue = asyncio.Queue()
             self._jobs.clear()
+            self._active_waiters = 0
+            self._last_waiter_seen = None
         return loop, self._queue
+
+    def is_listener_available(self) -> bool:
+        """True if a worker is holding `/wait` open or reconnecting within the grace window."""
+        if self._active_waiters > 0:
+            return True
+        if self._last_waiter_seen is None:
+            return False
+        return (time.monotonic() - self._last_waiter_seen) <= get_bridge_grace_seconds()
 
     def status(self) -> dict:
         return {
             "enabled": is_local_bridge_enabled(),
-            "listener_connected": self._active_waiters > 0,
+            "require_listener": is_bridge_require_listener(),
+            "listener_connected": self.is_listener_available(),
             "active_waiters": self._active_waiters,
             "pending_jobs": len(self._jobs),
             "last_listener_seen_seconds_ago": (
@@ -116,6 +128,7 @@ class LocalBridgeHub:
                     "job_id": job.job_id,
                     "prompt_kind": job.prompt_kind,
                     "write_to": str(job.out_file),
+                    "submit_url": "/api/bridge/submit",
                     "request_text": job.request_text,
                 }
         finally:
@@ -158,6 +171,8 @@ class LocalBridgeHub:
         """Enqueue a job and wait for either POST /api/bridge/submit or .bridge_out file."""
         if not is_local_bridge_enabled():
             raise BridgeUnavailableError("Local Antigravity bridge is disabled.")
+        if is_bridge_require_listener() and not self.is_listener_available():
+            raise BridgeUnavailableError("Antigravity relay listener is offline.")
 
         BRIDGE_OUT_DIR.mkdir(parents=True, exist_ok=True)
         self._cleanup_stale_files()
@@ -225,3 +240,31 @@ def get_bridge_timeout_seconds() -> float:
 
 def get_bridge_model_name() -> str:
     return os.getenv("BRIDGE_MODEL", "antigravity-flash-bridge").strip() or "antigravity-flash-bridge"
+
+
+def get_bridge_secret() -> str:
+    return os.getenv("BRIDGE_SECRET", "").strip()
+
+
+def verify_bridge_token(token: str | None) -> bool:
+    """Validate `X-Bridge-Token` using constant-time comparison when `BRIDGE_SECRET` is set."""
+    secret = get_bridge_secret()
+    if not secret:
+        return True
+    if not token:
+        return False
+    return hmac.compare_digest(token.strip(), secret)
+
+
+def is_bridge_require_listener() -> bool:
+    raw = os.getenv("BRIDGE_REQUIRE_LISTENER", "false").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def get_bridge_grace_seconds() -> float:
+    raw = os.getenv("BRIDGE_GRACE_SECONDS", "3.0").strip()
+    try:
+        parsed = float(raw)
+        return max(0.5, min(parsed, 15.0))
+    except ValueError:
+        return 3.0

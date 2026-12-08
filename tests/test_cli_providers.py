@@ -135,6 +135,7 @@ async def test_opencode_oneshot_end_to_end_and_fenced_json(monkeypatch) -> None:
     monkeypatch.setenv("PRIMARY_PROVIDER", "opencode")
     monkeypatch.setenv("ENABLE_OPENCODE_CLI", "true")
     monkeypatch.setenv("OPENCODE_SERVER_URL", "http://127.0.0.1:4096")
+    monkeypatch.setenv("OPENCODE_TRANSPORT", "cli")
     monkeypatch.setenv("ENABLE_AGY_CLI", "false")
     monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "false")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
@@ -374,3 +375,111 @@ async def test_warm_agy_pool_runs_only_for_agy_primary(monkeypatch) -> None:
     await cli_providers.agy_pool.warm_if_primary()
     assert spawned == ["gemini-4-hydrogen-low:low"]
     cli_providers.agy_pool._worker = None
+
+
+@pytest.mark.asyncio
+async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkeypatch) -> None:
+    import httpx
+    from backend import cli_providers
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("PRIMARY_PROVIDER", "opencode")
+    monkeypatch.setenv("ENABLE_OPENCODE_CLI", "true")
+    monkeypatch.setenv("OPENCODE_SERVER_URL", "http://127.0.0.1:4096")
+    monkeypatch.setenv("OPENCODE_PASSWORD", "secret123")
+    monkeypatch.setenv("OPENCODE_TRANSPORT", "http")
+    monkeypatch.setenv("ENABLE_AGY_CLI", "false")
+    monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "false")
+
+    seen_calls: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("authorization", "").startswith("Basic ")
+        body = json.loads(request.content.decode()) if request.content else None
+        seen_calls.append((request.method, request.url.path, body))
+        if request.method == "POST" and request.url.path == "/api/session":
+            return httpx.Response(200, json={"data": {"id": "ses_abc123"}})
+        if request.method == "POST" and request.url.path == "/api/session/ses_abc123/message":
+            assert body is not None
+            assert body["model"] == {"providerID": "opencode", "modelID": "muse-ember-1.1-free"}
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "role": "assistant",
+                        "parts": [
+                            {"type": "reasoning", "text": "Ignore internal thoughts"},
+                            {"type": "text", "text": json.dumps(_sample_extraction_dict())},
+                        ],
+                    }
+                },
+            )
+        if request.method == "DELETE" and request.url.path == "/api/session/ses_abc123":
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    orig_async_client = httpx.AsyncClient
+
+    def patched_client(*args, **kwargs):
+        kwargs["transport"] = transport
+        return orig_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", patched_client)
+
+    meta = await extract_brief_components("App to create notes and manage tasks.")
+    assert meta.provider == "opencode"
+    assert meta.model == "opencode/muse-ember-1.1-free"
+    assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
+    assert [c[:2] for c in seen_calls] == [
+        ("POST", "/api/session"),
+        ("POST", "/api/session/ses_abc123/message"),
+        ("DELETE", "/api/session/ses_abc123"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_opencode_auto_transport_falls_back_to_cli_on_http_404(monkeypatch) -> None:
+    import httpx
+    from backend import cli_providers
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("PRIMARY_PROVIDER", "opencode")
+    monkeypatch.setenv("ENABLE_OPENCODE_CLI", "true")
+    monkeypatch.setenv("OPENCODE_SERVER_URL", "http://127.0.0.1:4096")
+    monkeypatch.setenv("OPENCODE_TRANSPORT", "auto")
+    monkeypatch.setenv("ENABLE_AGY_CLI", "false")
+    monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "false")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": "not found"})
+
+    orig_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *a, **kw: orig_async_client(*a, transport=httpx.MockTransport(handler), **kw),
+    )
+
+    cli_called: list[bool] = []
+
+    async def fake_cli(cmd, cwd, timeout_seconds, extra_env=None):
+        cli_called.append(True)
+        return 0, json.dumps({"type": "text", "part": {"text": json.dumps(_sample_extraction_dict())}}), ""
+
+    monkeypatch.setattr(cli_providers, "_run_subprocess_capture", fake_cli)
+    meta = await extract_brief_components("App to create notes and manage tasks.")
+    assert cli_called == [True]
+    assert meta.provider == "opencode"
+
+
+def test_compact_cli_prompt_reduces_size_while_keeping_rules_and_request() -> None:
+    from backend.cli_providers import _build_cli_prompt
+    from backend.prompts import SYSTEM_PROMPT, build_user_prompt
+
+    built = _build_cli_prompt(build_user_prompt("Build a timer CLI"))
+    assert "CRITICAL RULES" in built
+    assert "Build a timer CLI" in built
+    assert len(built) < len(SYSTEM_PROMPT) + 500

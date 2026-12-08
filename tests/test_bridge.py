@@ -186,3 +186,102 @@ async def test_bridge_timeout_raises_provider_error_honestly(monkeypatch) -> Non
     monkeypatch.setattr(bridge_hub, "request_extraction", immediate_timeout)
     with pytest.raises(LLMProviderError):
         await extract_brief_components("Build a quick CLI stopwatch tool.")
+
+
+def test_bridge_token_auth_guards_wait_and_submit(monkeypatch) -> None:
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "true")
+    monkeypatch.setenv("BRIDGE_SECRET", "super-secret-token")
+
+    assert client.get("/api/bridge/wait?timeout=1").status_code == 401
+    assert (
+        client.get(
+            "/api/bridge/wait?timeout=1",
+            headers={"X-Bridge-Token": "wrong-token"},
+        ).status_code
+        == 401
+    )
+    ok_wait = client.get(
+        "/api/bridge/wait?timeout=1",
+        headers={"X-Bridge-Token": "super-secret-token"},
+    )
+    assert ok_wait.status_code == 200
+    assert ok_wait.json() == {"status": "idle"}
+
+    bad_submit = client.post(
+        "/api/bridge/submit",
+        json={"job_id": "abc", "payload": {}},
+    )
+    assert bad_submit.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_smart_bridge_require_listener_auto_routes_to_backup_when_offline(monkeypatch) -> None:
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("PRIMARY_PROVIDER", "antigravity")
+    monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "true")
+    monkeypatch.setenv("BRIDGE_REQUIRE_LISTENER", "true")
+    monkeypatch.setenv("FALLBACK_PROVIDER", "opencode")
+    monkeypatch.setenv("ENABLE_OPENCODE_CLI", "true")
+    monkeypatch.setenv("BACKUP_PROVIDER", "agy_cli")
+    monkeypatch.setenv("ENABLE_AGY_CLI", "true")
+
+    # Reset hub listener state cleanly for this loop
+    bridge_hub._ensure_loop_state()
+    bridge_hub._active_waiters = 0
+    bridge_hub._last_waiter_seen = None
+
+    offline_providers = get_configured_providers()
+    assert [p.name for p in offline_providers] == ["opencode", "agy_cli"]
+
+    with pytest.raises(BridgeUnavailableError):
+        await bridge_hub.request_extraction("Test offline 0ms skip", timeout_seconds=10.0)
+
+    # Simulate connected listener within active window -> antigravity becomes primary
+    bridge_hub._active_waiters = 1
+    try:
+        online_providers = get_configured_providers()
+        assert [p.name for p in online_providers] == ["antigravity", "opencode"]
+    finally:
+        bridge_hub._active_waiters = 0
+        bridge_hub._last_waiter_seen = None
+
+
+def test_listen_bridge_remote_headers_and_submit_helper(monkeypatch) -> None:
+    import io
+    import httpx
+    from backend import listen_bridge
+
+    wait_url, base = listen_bridge._resolve_wait_url("https://vps.example.com/", None)
+    assert wait_url == "https://vps.example.com/api/bridge/wait"
+    assert base == "https://vps.example.com"
+
+    monkeypatch.setenv("BRIEFREADY_BRIDGE_TOKEN", "tok-999")
+    assert listen_bridge._resolve_headers(None) == {"X-Bridge-Token": "tok-999"}
+
+    posted: list[tuple[str, dict, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        posted.append((str(request.url), dict(request.headers), json.loads(request.content.decode())))
+        return httpx.Response(200, json={"status": "accepted", "job_id": "job42"})
+
+    orig_client = httpx.Client
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda *a, **kw: orig_client(*a, transport=httpx.MockTransport(handler), **kw),
+    )
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(_sample_extraction_dict())))
+
+    rc = listen_bridge._submit_job(
+        "https://vps.example.com",
+        "job42",
+        None,
+        {"X-Bridge-Token": "tok-999"},
+    )
+    assert rc == 0
+    assert posted[0][0] == "https://vps.example.com/api/bridge/submit"
+    assert posted[0][1]["x-bridge-token"] == "tok-999"
+    assert posted[0][2]["job_id"] == "job42"

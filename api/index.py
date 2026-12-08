@@ -21,7 +21,11 @@ if str(_ROOT_DIR) not in sys.path:
 load_dotenv(_ROOT_DIR / ".env")
 
 from backend.auditor import build_verified_response  # noqa: E402
-from backend.bridge import bridge_hub, is_local_bridge_enabled  # noqa: E402
+from backend.bridge import (  # noqa: E402
+    bridge_hub,
+    is_local_bridge_enabled,
+    verify_bridge_token,
+)
 from backend.cli_providers import agy_pool  # noqa: E402
 from backend.llm_client import (  # noqa: E402
     LLMConfigError,
@@ -100,9 +104,11 @@ async def health_check() -> dict:
 
 @app.get("/api/bridge/wait")
 async def bridge_wait(request: Request, timeout: float = 120.0) -> dict:
-    """Long-poll endpoint for local Antigravity bridge listener (disabled in cloud)."""
+    """Long-poll endpoint for local/remote Antigravity bridge listener (disabled on Vercel)."""
     if not is_local_bridge_enabled():
         raise HTTPException(status_code=404, detail="Local bridge is disabled.")
+    if not verify_bridge_token(request.headers.get("x-bridge-token")):
+        raise HTTPException(status_code=401, detail="Invalid bridge token.")
     return await bridge_hub.wait_for_job(
         timeout_seconds=timeout,
         is_disconnected=request.is_disconnected,
@@ -110,10 +116,12 @@ async def bridge_wait(request: Request, timeout: float = 120.0) -> dict:
 
 
 @app.post("/api/bridge/submit")
-async def bridge_submit(body: BridgeSubmitPayload) -> dict:
-    """Direct HTTP submission endpoint resolving a pending local bridge job."""
+async def bridge_submit(request: Request, body: BridgeSubmitPayload) -> dict:
+    """Direct HTTP submission endpoint resolving a pending bridge job."""
     if not is_local_bridge_enabled():
         raise HTTPException(status_code=404, detail="Local bridge is disabled.")
+    if not verify_bridge_token(request.headers.get("x-bridge-token")):
+        raise HTTPException(status_code=401, detail="Invalid bridge token.")
     accepted = bridge_hub.submit_result(body.job_id, body.payload)
     if not accepted:
         raise HTTPException(status_code=404, detail="Unknown or expired bridge job_id.")
