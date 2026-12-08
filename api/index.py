@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import logging
+import os
 from pathlib import Path
 import sys
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 # Ensure repo root is importable when executed as a Vercel serverless function
@@ -18,6 +22,7 @@ load_dotenv(_ROOT_DIR / ".env")
 
 from backend.auditor import build_verified_response  # noqa: E402
 from backend.bridge import bridge_hub, is_local_bridge_enabled  # noqa: E402
+from backend.cli_providers import agy_pool  # noqa: E402
 from backend.llm_client import (  # noqa: E402
     LLMConfigError,
     LLMProviderError,
@@ -30,10 +35,49 @@ from backend.verifier import verify_extraction  # noqa: E402
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+def _allowed_cors_origins() -> list[str]:
+    defaults = [
+        "https://shazamalwayswin77.github.io",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3090",
+    ]
+    extra = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv("CORS_ALLOW_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    seen: list[str] = []
+    for origin in [*defaults, *extra]:
+        if origin not in seen:
+            seen.append(origin)
+    return seen
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    warm_task = asyncio.create_task(agy_pool.warm_if_primary())
+    try:
+        yield
+    finally:
+        if not warm_task.done():
+            warm_task.cancel()
+        await agy_pool._close_worker()
+
+
 app = FastAPI(
     title="BriefReady API",
     description="Evidence-backed requirement verification and deterministic quote gate.",
     version="0.2.0",
+    lifespan=_lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_cors_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
 )
 
 

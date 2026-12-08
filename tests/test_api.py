@@ -129,3 +129,18 @@ def test_analyze_happy_path_returns_verified_spans_and_dynamic_areas(monkeypatch
         "total_areas": 2,
         "open_blockers": 1,
     }
+
+
+def test_cors_allows_github_pages_origin() -> None:
+    resp = client.options(
+        "/api/analyze",
+        headers={
+            "Origin": "https://shazamalwayswin77.github.io",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert resp.status_code == 200
+    assert (
+        resp.headers.get("access-control-allow-origin")
+        == "https://shazamalwayswin77.github.io"
+    )

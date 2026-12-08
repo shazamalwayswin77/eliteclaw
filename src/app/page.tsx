@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IntakeView } from "@/components/IntakeView";
 import { ReviewWorkspace } from "@/components/ReviewWorkspace";
+import { buildApiUrl, resolveApiOrigin, saveApiOrigin } from "@/lib/api";
 import { AnalyzeResponse } from "@/lib/types";
 
 export default function HomePage() {
@@ -10,6 +11,17 @@ export default function HomePage() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [apiOrigin, setApiOrigin] = useState("");
+
+  useEffect(() => {
+    setApiOrigin(resolveApiOrigin());
+  }, []);
+
+  function handleApiOriginChange(nextOrigin: string) {
+    const saved = saveApiOrigin(nextOrigin);
+    setApiOrigin(saved);
+    return saved;
+  }
 
   async function handleAnalyze(requestText: string) {
     setLastRequest(requestText);
@@ -17,7 +29,7 @@ export default function HomePage() {
     setErrorMessage(null);
 
     try {
-      const resp = await fetch("/api/analyze", {
+      const resp = await fetch(buildApiUrl("/api/analyze", apiOrigin), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ request_text: requestText }),
@@ -37,7 +49,9 @@ export default function HomePage() {
       setResult(body as AnalyzeResponse);
     } catch {
       setErrorMessage(
-        "Network error reaching the verification backend. Please retry."
+        apiOrigin
+          ? `Network error reaching backend (${apiOrigin}). Update the VPS URL below or check if the tunnel is active.`
+          : "Network error reaching the verification backend. Please retry."
       );
     } finally {
       setIsLoading(false);
@@ -61,6 +75,8 @@ export default function HomePage() {
       initialText={lastRequest}
       isLoading={isLoading}
       errorMessage={errorMessage}
+      apiOrigin={apiOrigin}
+      onApiOriginChange={handleApiOriginChange}
       onSubmit={handleAnalyze}
     />
   );

@@ -279,6 +279,30 @@ class AgyStreamPool:
                 await self._close_worker()
                 raise
 
+    async def warm_if_primary(self) -> None:
+        """Pre-warm `agy stream-json` sidecar at startup when agy_cli is the pinned primary."""
+        if _is_vercel() or os.getenv("PYTEST_CURRENT_TEST"):
+            return
+        if not is_agy_cli_enabled():
+            return
+        primary = os.getenv("PRIMARY_PROVIDER", "").strip().lower()
+        if primary not in {"agy_cli", "agy", "antigravity_cli"}:
+            return
+        mode = os.getenv("AGY_CLI_MODE", "oneshot").strip().lower()
+        if mode != "pool":
+            return
+        model = os.getenv("PRIMARY_MODEL", "").strip() or os.getenv("AGY_MODEL", "default").strip() or "default"
+        effort = os.getenv("AGY_EFFORT", "low").strip() or "low"
+        lock = self._ensure_lock()
+        async with lock:
+            if self._worker is None or self._worker.proc.returncode is not None:
+                try:
+                    schema_path = _ensure_sandbox_and_schema()
+                    self._worker = await self._spawn_worker(model, effort, schema_path)
+                    logger.info("Pre-warmed agy_pool worker (model=%s, effort=%s)", model, effort)
+                except Exception as exc:  # noqa: BLE001 — non-fatal pre-warm failure
+                    logger.warning("agy_pool pre-warm skipped: %s", exc)
+
 
 agy_pool = AgyStreamPool()
 

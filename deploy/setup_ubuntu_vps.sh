@@ -100,19 +100,19 @@ su - "$RUN_USER" -c "
 if [[ ! -f "$APP_DIR/.env" ]]; then
   OPENCODE_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
   cat > "$APP_DIR/.env" <<EOF
-PRIMARY_PROVIDER=opencode
-ENABLE_OPENCODE_CLI=true
-OPENCODE_BIN=$OPENCODE_BIN
-OPENCODE_SERVER_URL=http://127.0.0.1:$OPENCODE_PORT
-OPENCODE_PASSWORD=$OPENCODE_PASS
-OPENCODE_MODEL=opencode/muse-ember-1.1-free
-
-FALLBACK_PROVIDER=agy_cli
+PRIMARY_PROVIDER=agy_cli
 ENABLE_AGY_CLI=true
 AGY_BIN=$AGY_BIN
 AGY_CLI_MODE=pool
 AGY_EFFORT=low
 AGY_MODEL=gemini-4-hydrogen-low
+
+FALLBACK_PROVIDER=opencode
+ENABLE_OPENCODE_CLI=true
+OPENCODE_BIN=$OPENCODE_BIN
+OPENCODE_SERVER_URL=http://127.0.0.1:$OPENCODE_PORT
+OPENCODE_PASSWORD=$OPENCODE_PASS
+OPENCODE_MODEL=opencode/muse-ember-1.1-free
 
 ENABLE_LOCAL_BRIDGE=false
 CLI_TIMEOUT_SECONDS=35
@@ -160,7 +160,8 @@ EnvironmentFile=$APP_DIR/.env
 ExecStart=$APP_DIR/.venv/bin/uvicorn api.index:app --host 127.0.0.1 --port $BACKEND_PORT
 Restart=always
 RestartSec=3
-MemoryMax=512M
+MemoryHigh=540M
+MemoryMax=640M
 
 [Install]
 WantedBy=multi-user.target

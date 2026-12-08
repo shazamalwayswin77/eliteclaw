@@ -7,7 +7,7 @@ already running on your VPS:
   - deploy/setup_ubuntu_vps.sh scans `ss -tulpn` first and selects FREE ports
     (default preference: OpenCode 4096, FastAPI 8090, Next.js 3090).
   - All 3 systemd units bind strictly to 127.0.0.1 and enforce MemoryMax caps
-    (512M + 512M + 512M <= ~1.5G max ceiling) so existing workloads never OOM.
+    (512M + 640M + 512M <= ~1.7G max ceiling) so existing workloads never OOM.
 
 1. Sync this workspace to /opt/briefready on your VPS (from your local machine):
    rsync -avz --exclude '.venv' --exclude 'node_modules' --exclude '.next' \

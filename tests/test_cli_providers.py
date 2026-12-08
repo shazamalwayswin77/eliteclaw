@@ -343,3 +343,34 @@ async def test_run_subprocess_and_pool_pipe_safety_and_opencode_default(monkeypa
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_pool_exec)
     await cli_providers.agy_pool._spawn_worker("default", "low", cli_providers._SCHEMA_PATH)
     assert pool_kwargs[0]["stderr"] == asyncio.subprocess.DEVNULL
+
+
+
+@pytest.mark.asyncio
+async def test_warm_agy_pool_runs_only_for_agy_primary(monkeypatch) -> None:
+    from backend import cli_providers
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("ENABLE_AGY_CLI", "true")
+    monkeypatch.setenv("AGY_CLI_MODE", "pool")
+
+    spawned: list[str] = []
+
+    async def fake_spawn(model: str, effort: str, schema_path):
+        spawned.append(f"{model}:{effort}")
+        return type("W", (), {"proc": type("P", (), {"returncode": None})(), "turns_used": 0})()
+
+    monkeypatch.setattr(cli_providers.agy_pool, "_spawn_worker", fake_spawn)
+    cli_providers.agy_pool._worker = None
+
+    monkeypatch.setenv("PRIMARY_PROVIDER", "opencode")
+    await cli_providers.agy_pool.warm_if_primary()
+    assert spawned == []
+
+    monkeypatch.setenv("PRIMARY_PROVIDER", "agy_cli")
+    monkeypatch.setenv("AGY_MODEL", "gemini-4-hydrogen-low")
+    await cli_providers.agy_pool.warm_if_primary()
+    assert spawned == ["gemini-4-hydrogen-low:low"]
+    cli_providers.agy_pool._worker = None
