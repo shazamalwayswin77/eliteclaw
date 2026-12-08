@@ -1,0 +1,2 @@
+*.sh text eol=lf
+deploy/env.vps.example text eol=lf
