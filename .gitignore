@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/.bridge_out/
+backend/.cli_sandbox/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Docs & Non-code Assets
+*.md
+*.pdf
+
+# OS / IDE / Deploy caches
+.DS_Store
+Thumbs.db
+.vercel/

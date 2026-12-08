@@ -1,0 +1,37 @@
+BRIEFREADY — SAFE AZURE UBUNTU VPS DEPLOYMENT (4 GB RAM / 2 vCPU)
+==================================================================
+
+This deployment is designed to coexist safely with other important services
+already running on your VPS:
+  - It NEVER restarts or modifies existing services, Docker, PM2, or Nginx.
+  - deploy/setup_ubuntu_vps.sh scans `ss -tulpn` first and selects FREE ports
+    (default preference: OpenCode 4096, FastAPI 8090, Next.js 3090).
+  - All 3 systemd units bind strictly to 127.0.0.1 and enforce MemoryMax caps
+    (512M + 512M + 512M <= ~1.5G max ceiling) so existing workloads never OOM.
+
+1. Sync this workspace to /opt/briefready on your VPS (from your local machine):
+   rsync -avz --exclude '.venv' --exclude 'node_modules' --exclude '.next' \
+     --exclude '.env' --exclude 'backend/.bridge_out' --exclude 'backend/.cli_sandbox' \
+     ./ root@<YOUR_VPS_IP>:/opt/briefready/
+
+   (Or on Windows PowerShell via scp / tar+ssh if rsync isn't installed.)
+
+2. On the VPS over SSH, run:
+   chmod +x /opt/briefready/deploy/setup_ubuntu_vps.sh
+   sudo /opt/briefready/deploy/setup_ubuntu_vps.sh
+
+3. One-time auth & verification on the VPS:
+   - Antigravity CLI (Remote SSH OAuth): run `agy`, open printed URL in local
+     browser, paste code back into SSH. Test non-interactive headless run:
+       agy -p "Reply with ok" --output-format json
+     (If running under systemd needs an unlocked Linux keyring on your headless
+     Ubuntu server, set `modelProvider: "gemini"` + GEMINI_API_KEY in
+     ~/.gemini/antigravity-cli/settings.json, or wrap with dbus-run-session.)
+   - OpenCode free models check:
+       opencode models
+     Pick a fast non-blocking free slug (e.g. `opencode/muse-ember-1.1-free`)
+     in /opt/briefready/.env, then: `sudo systemctl restart briefready-backend`.
+
+4. Reverse Proxy (add safely to your existing Nginx/Caddy without overwriting):
+   Proxy `/api/` -> `http://127.0.0.1:<BACKEND_PORT>` (proxy_read_timeout 80s;)
+   Proxy `/`     -> `http://127.0.0.1:<FRONTEND_PORT>`
