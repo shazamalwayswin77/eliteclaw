@@ -399,21 +399,14 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
         body = json.loads(request.content.decode()) if request.content else None
         seen_calls.append((request.method, request.url.path, body))
         if request.method == "POST" and request.url.path == "/api/session":
-            return httpx.Response(200, json={"data": {"id": "ses_abc123"}})
-        if request.method == "POST" and request.url.path == "/api/session/ses_abc123/message":
             assert body is not None
-            assert body["model"] == {"providerID": "opencode", "modelID": "muse-ember-1.1-free"}
+            assert body["model"] == {"providerID": "opencode", "id": "muse-ember-1.1-free"}
+            return httpx.Response(200, json={"data": {"id": "ses_abc123"}})
+        if request.method == "POST" and request.url.path == "/api/session/ses_abc123/generate":
+            assert body is not None and "prompt" in body
             return httpx.Response(
                 200,
-                json={
-                    "data": {
-                        "role": "assistant",
-                        "parts": [
-                            {"type": "reasoning", "text": "Ignore internal thoughts"},
-                            {"type": "text", "text": json.dumps(_sample_extraction_dict())},
-                        ],
-                    }
-                },
+                json={"data": {"text": json.dumps(_sample_extraction_dict()), "cost": 0}},
             )
         if request.method == "DELETE" and request.url.path == "/api/session/ses_abc123":
             return httpx.Response(200, json={"ok": True})
@@ -434,8 +427,73 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
     assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
     assert [c[:2] for c in seen_calls] == [
         ("POST", "/api/session"),
-        ("POST", "/api/session/ses_abc123/message"),
+        ("POST", "/api/session/ses_abc123/generate"),
         ("DELETE", "/api/session/ses_abc123"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_opencode_http_prompt_wait_fallback_skips_reasoning(monkeypatch) -> None:
+    import httpx
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("PRIMARY_PROVIDER", "opencode")
+    monkeypatch.setenv("ENABLE_OPENCODE_CLI", "true")
+    monkeypatch.setenv("OPENCODE_SERVER_URL", "http://127.0.0.1:4096")
+    monkeypatch.setenv("OPENCODE_TRANSPORT", "http")
+    monkeypatch.setenv("ENABLE_AGY_CLI", "false")
+    monkeypatch.setenv("ENABLE_LOCAL_BRIDGE", "false")
+
+    seen_calls: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_calls.append((request.method, request.url.path))
+        if request.method == "POST" and request.url.path == "/api/session":
+            return httpx.Response(200, json={"data": {"id": "ses_wait1"}})
+        if request.method == "POST" and request.url.path == "/api/session/ses_wait1/generate":
+            return httpx.Response(404)
+        if request.method == "POST" and request.url.path == "/api/session/ses_wait1/prompt":
+            return httpx.Response(200, json={"data": {"id": "msg_1"}})
+        if request.method == "POST" and request.url.path == "/api/experimental/session/ses_wait1/wait":
+            return httpx.Response(204)
+        if request.method == "GET" and request.url.path == "/api/session/ses_wait1/message":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"type": "idle", "outcome": "succeeded"},
+                        {
+                            "type": "assistant",
+                            "content": [
+                                {"type": "reasoning", "text": "Internal thought"},
+                                {"type": "text", "text": json.dumps(_sample_extraction_dict())},
+                            ],
+                        },
+                    ]
+                },
+            )
+        if request.method == "DELETE" and request.url.path == "/api/session/ses_wait1":
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(404)
+
+    orig_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *a, **kw: orig_async_client(*a, transport=httpx.MockTransport(handler), **kw),
+    )
+
+    meta = await extract_brief_components("App to create notes and manage tasks.")
+    assert meta.provider == "opencode"
+    assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
+    assert seen_calls == [
+        ("POST", "/api/session"),
+        ("POST", "/api/session/ses_wait1/generate"),
+        ("POST", "/api/session/ses_wait1/prompt"),
+        ("POST", "/api/experimental/session/ses_wait1/wait"),
+        ("GET", "/api/session/ses_wait1/message"),
+        ("DELETE", "/api/session/ses_wait1"),
     ]
 
 

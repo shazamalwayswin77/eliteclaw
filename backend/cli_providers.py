@@ -446,22 +446,27 @@ class _OpencodeHTTPFallback(RuntimeError):
     """Signals that direct HTTP call could not match endpoint/schema; fall back cleanly to CLI."""
 
 
-def _split_opencode_model(model: str) -> tuple[dict[str, str] | None, str | None]:
+def _split_opencode_model(model: str) -> dict[str, str] | None:
+    """Build OpenCode v2 `Model.Ref` (`id`, `providerID`, optional `variant`)."""
     raw = (model or "").strip()
     if not raw or raw == "default":
-        return None, None
+        return None
     variant: str | None = None
     if "#" in raw:
         raw, variant = raw.split("#", 1)
         variant = variant.strip() or None
     if "/" in raw:
         provider_id, model_id = raw.split("/", 1)
-        return {"providerID": provider_id.strip(), "modelID": model_id.strip()}, variant
-    return {"providerID": "opencode", "modelID": raw}, variant
+        ref = {"providerID": provider_id.strip(), "id": model_id.strip()}
+    else:
+        ref = {"providerID": "opencode", "id": raw}
+    if variant:
+        ref["variant"] = variant
+    return ref
 
 
 def _extract_opencode_http_text(body: object) -> str:
-    """Extract assistant text from OpenCode v2 HTTP `/message` responses (skipping reasoning)."""
+    """Extract assistant text from OpenCode v2 `/generate` or `/message` responses (skipping reasoning)."""
     data = body.get("data") if isinstance(body, dict) and "data" in body else body
     candidates = data if isinstance(data, list) else [data]
     chunks: list[str] = []
@@ -470,7 +475,7 @@ def _extract_opencode_http_text(body: object) -> str:
         if not isinstance(item, dict):
             continue
         role_or_type = str(item.get("role") or item.get("type") or "").lower()
-        if role_or_type == "user":
+        if role_or_type in {"user", "idle"}:
             continue
         for key in ("parts", "content"):
             parts = item.get(key)
@@ -508,11 +513,14 @@ async def _call_opencode_http(
     base = server_url.rstrip("/")
     password = os.getenv("OPENCODE_PASSWORD", "").strip()
     auth = httpx.BasicAuth("opencode", password) if password else None
-    model_obj, variant = _split_opencode_model(model)
+    model_ref = _split_opencode_model(model)
 
     async with httpx.AsyncClient(timeout=timeout_seconds, auth=auth) as client:
-        create_resp = await client.post(f"{base}/api/session", json={"title": "BriefReady"})
-        if create_resp.status_code in {404, 405, 422}:
+        create_payload: dict = {"title": "BriefReady"}
+        if model_ref is not None:
+            create_payload["model"] = model_ref
+        create_resp = await client.post(f"{base}/api/session", json=create_payload)
+        if create_resp.status_code in {400, 404, 405, 422}:
             raise _OpencodeHTTPFallback(f"POST /api/session -> HTTP {create_resp.status_code}")
         if create_resp.status_code == 401:
             raise CLIProviderError("opencode serve rejected authentication (401); check OPENCODE_PASSWORD.")
@@ -524,23 +532,40 @@ async def _call_opencode_http(
             raise _OpencodeHTTPFallback("OpenCode /api/session returned no session id.")
 
         try:
-            payload: dict = {
-                "parts": [{"type": "text", "text": full_prompt}],
-                "agent": "build",
-            }
-            if model_obj is not None:
-                payload["model"] = model_obj
-            if variant:
-                payload["variant"] = variant
-
-            msg_resp = await client.post(
-                f"{base}/api/session/{session_id}/message",
-                json=payload,
+            gen_resp = await client.post(
+                f"{base}/api/session/{session_id}/generate",
+                json={"prompt": full_prompt},
             )
-            if msg_resp.status_code in {400, 404, 405, 422}:
+            if gen_resp.status_code == 200:
+                return _extract_opencode_http_text(gen_resp.json())
+            if gen_resp.status_code not in {404, 405}:
+                if gen_resp.status_code in {400, 422}:
+                    raise _OpencodeHTTPFallback(
+                        f"POST /api/session/{session_id}/generate -> HTTP {gen_resp.status_code}"
+                    )
+                gen_resp.raise_for_status()
+
+            # Older/variant OpenCode v2 servers without /generate: /prompt + /wait + GET /message
+            prompt_resp = await client.post(
+                f"{base}/api/session/{session_id}/prompt",
+                json={"text": full_prompt},
+            )
+            if prompt_resp.status_code in {400, 404, 405, 422}:
                 raise _OpencodeHTTPFallback(
-                    f"POST /api/session/{session_id}/message -> HTTP {msg_resp.status_code}"
+                    f"POST /api/session/{session_id}/prompt -> HTTP {prompt_resp.status_code}"
                 )
+            prompt_resp.raise_for_status()
+
+            wait_resp = await client.post(
+                f"{base}/api/experimental/session/{session_id}/wait",
+            )
+            if wait_resp.status_code in {404, 405}:
+                raise _OpencodeHTTPFallback(
+                    f"POST /api/experimental/session/{session_id}/wait -> HTTP {wait_resp.status_code}"
+                )
+            wait_resp.raise_for_status()
+
+            msg_resp = await client.get(f"{base}/api/session/{session_id}/message")
             msg_resp.raise_for_status()
             return _extract_opencode_http_text(msg_resp.json())
         finally:
