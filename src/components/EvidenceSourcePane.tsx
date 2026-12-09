@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, HelpCircle } from "lucide-react";
-import {
+import type {
   DecisionArea,
+  DecisionAreaStatus,
   HighlightKind,
   HighlightSegment,
   SpecificationCoverage,
@@ -21,69 +21,44 @@ interface EvidenceSourcePaneProps {
   onSelectItem: (itemId: string) => void;
 }
 
-const SEGMENT_BASE: Record<HighlightKind, string> = {
-  PLAIN: "",
-  CONFIRMED:
-    "bg-emerald-100/80 text-emerald-950 border-b-2 border-emerald-500/80 rounded-[3px] px-0.5 cursor-pointer transition-colors",
-  UNCLEAR:
-    "bg-amber-100/90 text-amber-950 border-b-2 border-amber-500/80 rounded-[3px] px-0.5 cursor-pointer transition-colors",
-  CONFLICT:
-    "bg-red-100/95 text-red-950 border-b-2 border-red-600 border-dashed rounded-[3px] px-0.5 cursor-pointer transition-colors font-medium",
+const MARK_STYLES: Record<
+  Exclude<HighlightKind, "PLAIN">,
+  { base: string; active: string }
+> = {
+  CONFIRMED: {
+    base: "bg-[#ECFDF5] border-b-2 border-[#16A34A] text-[#141413]",
+    active: "bg-[#D1FAE5] border-b-2 border-[#15803D] ring-2 ring-[#16A34A]/35",
+  },
+  UNCLEAR: {
+    base: "bg-[#FEF9EC] border-b-2 border-[#D97706] text-[#141413]",
+    active: "bg-[#FDE68A]/70 border-b-2 border-[#B45309] ring-2 ring-[#D97706]/35",
+  },
+  CONFLICT: {
+    base: "bg-[#FEF2F2] border-b-2 border-[#DC2626] text-[#141413]",
+    active: "bg-[#FECACA]/75 border-b-2 border-[#B91C1C] ring-2 ring-[#DC2626]/35",
+  },
 };
 
-const SEGMENT_ACTIVE: Record<HighlightKind, string> = {
-  PLAIN: "",
-  CONFIRMED: "bg-emerald-300 ring-2 ring-emerald-600/60",
-  UNCLEAR: "bg-amber-300 ring-2 ring-amber-600/60",
-  CONFLICT: "bg-red-300 ring-2 ring-red-700/70",
+const AREA_STATUS_META: Record<
+  DecisionAreaStatus,
+  { label: string; dot: string; pill: string }
+> = {
+  COVERED: {
+    label: "Covered",
+    dot: "bg-[#16A34A]",
+    pill: "border-[#BBF7D0] bg-[#ECFDF5] text-[#166534]",
+  },
+  UNCLEAR: {
+    label: "Needs clarity",
+    dot: "bg-[#D97706]",
+    pill: "border-[#F3D8A6] bg-[#FEF9EC] text-[#92400E]",
+  },
+  MISSING: {
+    label: "Missing",
+    dot: "bg-[#DC2626]",
+    pill: "border-[#F5C2C0] bg-[#FEF2F2] text-[#991B1B]",
+  },
 };
-
-function DecisionAreaRow({ area }: { area: DecisionArea }) {
-  const badgeStyle = {
-    COVERED: "bg-emerald-100 text-emerald-800 border-emerald-200",
-    UNCLEAR: "bg-amber-100 text-amber-900 border-amber-200",
-    MISSING: "bg-red-100 text-red-800 border-red-200",
-  }[area.status];
-
-  const rowBorder = {
-    COVERED: "border-slate-200 bg-slate-50/40",
-    UNCLEAR: "border-amber-200/80 bg-amber-50/25",
-    MISSING: "border-red-200/80 bg-red-50/25",
-  }[area.status];
-
-  const Icon = {
-    COVERED: CheckCircle2,
-    UNCLEAR: HelpCircle,
-    MISSING: AlertTriangle,
-  }[area.status];
-
-  const iconColor = {
-    COVERED: "text-emerald-600",
-    UNCLEAR: "text-amber-600",
-    MISSING: "text-red-600",
-  }[area.status];
-
-  return (
-    <div className={`rounded-lg border px-3 py-2 ${rowBorder}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Icon className={`h-3.5 w-3.5 shrink-0 ${iconColor}`} />
-          <span className="text-xs font-semibold text-[#0F2132]">
-            {area.name}
-          </span>
-        </div>
-        <span
-          className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0 ${badgeStyle}`}
-        >
-          {area.status}
-        </span>
-      </div>
-      <p className="text-[11px] leading-relaxed text-slate-600 mt-1">
-        {area.summary}
-      </p>
-    </div>
-  );
-}
 
 export function EvidenceSourcePane({
   segments,
@@ -95,50 +70,57 @@ export function EvidenceSourcePane({
   onHoverItem,
   onSelectItem,
 }: EvidenceSourcePaneProps) {
+  const coveragePct =
+    coverage.total_areas > 0
+      ? Math.round((coverage.covered_areas / coverage.total_areas) * 100)
+      : 0;
+
   return (
-    <div className="space-y-3.5">
-      {/* Original Request Highlighted Source */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        <div className="border-b border-slate-100 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-              Original Request
-            </p>
-            <p className="text-[11px] text-slate-400">
-              Click or hover any highlight to inspect linked requirement
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 text-[10px] font-medium">
-            <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800 border border-emerald-200">
+    <div className="space-y-4">
+      <section className="br-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-[#141413]">Original Request</h2>
+          <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#57554E]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
               Confirmed
             </span>
-            <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-amber-800 border border-amber-200">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#D97706]" />
               Unclear
             </span>
-            <span className="inline-flex items-center rounded bg-red-50 px-1.5 py-0.5 text-red-800 border border-red-200">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
               Conflict
             </span>
           </div>
         </div>
 
-        <div className="p-3.5 max-h-60 overflow-y-auto text-[14px] leading-relaxed text-[#0F2132] whitespace-pre-wrap break-words">
-          {segments.map((seg) => {
+        <div className="mt-3 rounded-[12px] border border-[#E7E5DF] bg-[#FAF9F6] p-4 text-[14px] leading-[1.7] text-[#141413] whitespace-pre-wrap break-words">
+          {segments.map((seg, idx) => {
             if (seg.kind === "PLAIN") {
-              return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;
+              return <span key={`${seg.start}-${idx}`}>{seg.text}</span>;
             }
-            const isActive =
-              activeItemId !== null && seg.item_ids.includes(activeItemId);
             const primaryId = seg.item_ids[0] ?? null;
+            const isActive = Boolean(activeItemId && seg.item_ids.includes(activeItemId));
+            const styleSet = MARK_STYLES[seg.kind];
 
             return (
               <mark
-                key={`${seg.start}-${seg.end}`}
-                onMouseEnter={() => onHoverItem(primaryId)}
+                key={`${seg.start}-${idx}`}
+                role={primaryId ? "button" : undefined}
+                tabIndex={primaryId ? 0 : undefined}
+                onMouseEnter={() => primaryId && onHoverItem(primaryId)}
                 onMouseLeave={() => onHoverItem(null)}
                 onClick={() => primaryId && onSelectItem(primaryId)}
-                title={`Linked item (${seg.kind}) [${seg.start}:${seg.end}]`}
-                className={`${SEGMENT_BASE[seg.kind]} ${
-                  isActive ? SEGMENT_ACTIVE[seg.kind] : ""
+                onKeyDown={(e) => {
+                  if (primaryId && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    onSelectItem(primaryId);
+                  }
+                }}
+                className={`rounded-[3px] px-0.5 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+                  isActive ? styleSet.active : styleSet.base
                 }`}
               >
                 {seg.text}
@@ -146,43 +128,77 @@ export function EvidenceSourcePane({
             );
           })}
         </div>
+
+        <p className="mt-2.5 text-[13px] text-[#57554E]">
+          Click or hover any highlighted phrase to inspect its matching review card.
+        </p>
       </section>
 
-      {/* Dynamic Decision Areas Strip */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 space-y-2.5">
+      <section className="br-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-              Decision Areas
-            </p>
-            <p className="text-xs font-semibold text-[#0F2132] mt-0.5">
-              {coverage.covered_areas} / {coverage.total_areas} areas covered
-              {resolvedCount > 0 ? ` (${resolvedCount} user-decided)` : ""}
-            </p>
+          <h2 className="text-[15px] font-semibold text-[#141413]">Decision Areas</h2>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium br-nums">
+            <span className="rounded-full border border-[#E7E5DF] bg-[#FAF9F6] px-2.5 py-0.5 text-[#141413]">
+              {coverage.covered_areas}/{coverage.total_areas} covered
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 ${
+                coverage.open_blockers > 0
+                  ? "border-[#F3D8A6] bg-[#FEF9EC] text-[#92400E]"
+                  : "border-[#BBF7D0] bg-[#ECFDF5] text-[#166534]"
+              }`}
+            >
+              {coverage.open_blockers} open
+            </span>
+            {resolvedCount > 0 && (
+              <span className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[#1E40AF]">
+                {resolvedCount} decided
+              </span>
+            )}
           </div>
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-              coverage.open_blockers === 0
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                : "bg-red-50 text-red-800 border border-red-200"
-            }`}
-          >
-            {coverage.open_blockers === 0
-              ? "0 Open Blockers"
-              : `${coverage.open_blockers} Open Blocker${
-                  coverage.open_blockers === 1 ? "" : "s"
-                }`}
-          </span>
         </div>
 
-        <div className="space-y-1.5">
-          {decisionAreas.map((area) => (
-            <DecisionAreaRow key={area.id} area={area} />
-          ))}
+        <div className="mt-3 h-1.5 w-full rounded-full bg-[#ECEAE4] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#16A34A] transition-all duration-300"
+            style={{ width: `${coveragePct}%` }}
+          />
         </div>
+
+        {decisionAreas.length > 0 ? (
+          <ul className="mt-3.5 space-y-2">
+            {decisionAreas.map((area) => {
+              const meta = AREA_STATUS_META[area.status];
+              return (
+                <li
+                  key={area.id}
+                  className="br-subcard bg-[#FAF9F6] px-3.5 py-2.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[14px] font-medium text-[#141413]">
+                      {area.name}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium shrink-0 ${meta.pill}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                      {meta.label}
+                    </span>
+                  </div>
+                  {area.summary && (
+                    <p className="mt-1 text-[13px] leading-snug text-[#57554E]">
+                      {area.summary}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-3 text-[13px] text-[#57554E]">No decision areas extracted.</p>
+        )}
       </section>
 
-      {/* Expandable Deterministic Quote Gate Log */}
       <VerificationLog log={verificationLog} />
     </div>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Loader2, ShieldCheck } from "lucide-react";
+import { BrandMark } from "./BrandMark";
 
 interface IntakeViewProps {
   initialText?: string;
@@ -49,6 +50,10 @@ export function IntakeView({
   const [loadingStepIndex, setLoadingStepIndex] = useState(0);
 
   useEffect(() => {
+    setText(initialText);
+  }, [initialText]);
+
+  useEffect(() => {
     if (!isLoading) {
       setLoadingStepIndex(0);
       return;
@@ -86,162 +91,221 @@ export function IntakeView({
     }
   }
 
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !busy) {
+      e.preventDefault();
+      const cleaned = validateText();
+      if (cleaned) {
+        onSubmit(cleaned);
+      }
+    }
+  }
+
+  function handleOfflineClick() {
+    const cleaned = validateText();
+    if (cleaned && onRunOfflineScan) {
+      onRunOfflineScan(cleaned);
+    }
+  }
+
+  const displayError = localError || errorMessage;
+  const activePercent = loadingStepIndex === 0 ? 32 : loadingStepIndex === 1 ? 68 : 94;
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between">
+    <div className="min-h-screen br-studio-ground flex flex-col">
+      <header className="border-b border-[#E7E5DF] bg-[#F7F6F2]/95">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0F2132] text-white text-xs font-bold tracking-tight">
-              BR
-            </span>
-            <span className="font-display text-lg font-bold tracking-tight text-[#0F2132]">
+            <BrandMark size={26} />
+            <span className="text-[15px] font-semibold tracking-tight text-[#141413]">
               BriefReady
             </span>
-            <span className="hidden sm:inline-block text-xs text-slate-400 pl-1">
-              · Think before you build.
-            </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-            Deterministic Quote Gate
+          <span className="text-[13px] text-[#57554E] hidden sm:inline">
+            Evidence-backed requirement review
           </span>
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
-        <div className="w-full max-w-3xl">
-          <div className="mb-6 text-center sm:text-left">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 mb-2">
-              Evidence-Backed Requirement Verification
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#0F2132] leading-tight">
-              Turn a vague request into a brief you can inspect.
-            </h1>
-            <p className="mt-2.5 text-sm sm:text-base text-slate-600 max-w-2xl">
-              Paste any rough idea, client email, or chat message. BriefReady separates
-              quote-verified requirements from unclear wording, contradictions, and
-              missing engineering decisions.
-            </p>
+      <main className="flex-1 w-full max-w-[780px] mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-16 br-enter">
+        <div className="max-w-[64ch]">
+          <h1 className="font-display text-[30px] sm:text-[40px] leading-[1.14] tracking-[-0.02em] font-semibold text-[#141413]">
+            Turn a rough request into a brief you can inspect.
+            <span className="text-[#57554E] font-normal"> Nothing invented.</span>
+          </h1>
+          <p className="mt-3.5 text-[15px] sm:text-[16px] leading-[1.6] text-[#57554E]">
+            Paste any client email, chat message, or product idea. BriefReady separates confirmed
+            facts from vague wording and open decisions, anchors every claim to an exact quote,
+            and prepares client questions you can verify and edit before committing.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-7 br-card p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="request-input"
+              className="text-[14px] font-semibold text-[#141413]"
+            >
+              Project request
+            </label>
+            <span className="text-[13px] text-[#57554E] br-nums">
+              {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} chars
+            </span>
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden"
-          >
-            <div className="p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <label
-                  htmlFor="request-input"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
-                >
-                  Original Project Request
-                </label>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400">Try sample:</span>
-                  {SAMPLE_REQUESTS.map((sample) => (
-                    <button
-                      key={sample.label}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setText(sample.text);
-                        if (localError) setLocalError(null);
-                      }}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#0F2132] hover:bg-white transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      {sample.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <textarea
-                id="request-input"
-                rows={7}
-                value={text}
-                disabled={busy}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  if (localError) setLocalError(null);
-                }}
-                placeholder="Paste a rough project request, founder note, or client message here (e.g., who it is for, core features, platforms, constraints, and goals)..."
-                className="w-full resize-y rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm sm:text-[15px] leading-relaxed text-[#0F2132] placeholder:text-slate-400 focus:border-[#0F2132] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F2132]/10 disabled:opacity-60"
-              />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                <span>
-                  Every extracted quote is checked verbatim against this text. Don&apos;t paste secrets or passwords—requests stay transient and unsaved.
-                </span>
-                <span className={trimmedLen > MAX_CHARS ? "text-red-600 font-medium" : ""}>
-                  {trimmedLen.toLocaleString()} / {MAX_CHARS.toLocaleString()}
-                </span>
-              </div>
-            </div>
+          <textarea
+            id="request-input"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (localError) setLocalError(null);
+            }}
+            onKeyDown={handleKeyDown}
+            disabled={busy}
+            rows={6}
+            placeholder="Paste a client prompt, email, or feature wishlist here..."
+            className="mt-2.5 w-full min-h-[168px] resize-y rounded-[12px] border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3.5 text-[15px] leading-[1.6] text-[#141413] placeholder:text-[#8A877E] transition focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#1D4ED8]/15 disabled:opacity-70"
+          />
 
-            {(localError || errorMessage) && (
-              <div className="mx-4 sm:mx-5 mb-4 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm text-red-800">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
-                <div className="flex-1">
-                  <p className="font-medium">Could not complete review</p>
-                  <p className="text-red-700 mt-0.5">{localError || errorMessage}</p>
-                  {errorMessage && !localError && onRunOfflineScan && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const cleaned = validateText();
-                          if (cleaned) onRunOfflineScan(cleaned);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F2132] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-                      >
-                        {isOfflineLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                        Run Rule-Based Scan (AI Offline)
-                      </button>
-                      <span className="text-[11px] text-red-700">
-                        Only checks explicit phrasing &amp; keywords—nothing is fabricated.
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="border-t border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 border border-emerald-200">
-                  Confirmed
-                </span>
-                <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 font-medium text-amber-800 border border-amber-200">
-                  Unclear
-                </span>
-                <span className="inline-flex items-center gap-1 rounded bg-red-50 px-2 py-0.5 font-medium text-red-800 border border-red-200">
-                  Missing &amp; Conflicts
-                </span>
-              </div>
-
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-[#57554E] mr-1">Try a sample:</span>
+            {SAMPLE_REQUESTS.map((sample) => (
               <button
-                type="submit"
-                disabled={busy || trimmedLen === 0}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F2132] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#19334d] focus:outline-none focus:ring-2 focus:ring-[#0F2132]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                key={sample.label}
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setText(sample.text);
+                  setLocalError(null);
+                }}
+                className="br-chip rounded-[10px] border border-[#E7E5DF] bg-[#FAF9F6] px-3 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-white cursor-pointer disabled:opacity-50"
               >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {LOADING_STEPS[loadingStepIndex]}
-                  </>
-                ) : isOfflineLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Running offline rule scan...
-                  </>
-                ) : (
-                  <>
-                    Analyze Request
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
+                {sample.label}
               </button>
+            ))}
+          </div>
+
+          {isLoading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-4 br-subcard bg-[#FAF9F6] p-4"
+            >
+              <div className="h-1.5 w-full rounded-full bg-[#E7E5DF] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#141413] transition-all duration-500 ease-out"
+                  style={{ width: `${activePercent}%` }}
+                />
+              </div>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {LOADING_STEPS.map((step, idx) => {
+                  const done = idx < loadingStepIndex;
+                  const active = idx === loadingStepIndex;
+                  return (
+                    <div
+                      key={step}
+                      className={`flex items-center gap-2 text-[13px] ${
+                        active
+                          ? "font-medium text-[#141413]"
+                          : done
+                          ? "text-[#166534]"
+                          : "text-[#8A877E]"
+                      }`}
+                    >
+                      {done ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                      ) : active ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <span className="w-2 h-2 rounded-full bg-[#D6D3CB] mx-0.5 shrink-0" />
+                      )}
+                      <span>{step}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </form>
+          )}
+
+          {displayError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-[12px] border border-[#F5C2C0] bg-[#FEF2F2] p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-[14px] leading-snug text-[#991B1B]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{displayError}</span>
+              </div>
+              {errorMessage && onRunOfflineScan && trimmedLen >= MIN_CHARS && (
+                <div className="flex items-center justify-between flex-wrap gap-2 pl-6">
+                  <span className="text-[13px] text-[#7F1D1D]">
+                    Need an immediate review anyway? Run the deterministic offline scan.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleOfflineClick}
+                    className="br-btn rounded-[10px] border border-[#E7E5DF] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-[#FAF9F6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isOfflineLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Run Rule-Based Scan (AI Offline)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-5 pt-4 border-t border-[#ECEAE4] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <p className="flex items-start gap-2 text-[13px] leading-snug text-[#57554E] max-w-[46ch]">
+              <ShieldCheck className="w-4 h-4 text-[#166534] shrink-0 mt-0.5" />
+              <span>
+                Every extracted quote is checked verbatim against this text. Don&apos;t paste
+                secrets or passwords—requests stay transient and unsaved.
+              </span>
+            </p>
+
+            <button
+              type="submit"
+              disabled={busy || trimmedLen < MIN_CHARS}
+              className="br-btn rounded-[10px] bg-[#141413] px-5 py-2.5 text-[14px] font-medium text-[#F7F6F2] hover:bg-[#262624] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{isOfflineLoading ? "Running offline scan..." : "Analyzing brief..."}</span>
+                </>
+              ) : (
+                <>
+                  <span>Review &amp; Build Brief</span>
+                  <ArrowRight className="w-4 h-4 br-arrow" />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 px-1 text-[13px] leading-relaxed text-[#57554E]">
+          <div>
+            <p className="font-medium text-[#141413]">Verbatim quote gate</p>
+            <p className="mt-0.5">
+              Unverified paraphrases or ungrounded brief fields are caught automatically before
+              display.
+            </p>
+          </div>
+          <div>
+            <p className="font-medium text-[#141413]">1-click or manual resolution</p>
+            <p className="mt-0.5">
+              Lock assumptions inline with clear <span className="text-[#1E40AF]">User-Decided</span>{" "}
+              provenance, or send prioritized questions to the client.
+            </p>
+          </div>
+          <div>
+            <p className="font-medium text-[#141413]">Clean handoff exports</p>
+            <p className="mt-0.5">
+              Unsettled details stay marked <span className="font-medium text-[#141413]">To be confirmed</span>{" "}
+              across editable Markdown and <code className="font-mono-code text-[12px]">SPEC.md</code>.
+            </p>
+          </div>
         </div>
       </main>
     </div>

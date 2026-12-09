@@ -12,7 +12,6 @@ const sourceSerif = Source_Serif_4({
   weight: ["600", "700"],
   variable: "--font-serif",
 });
-
 
 export const metadata: Metadata = {
   title: "BriefReady — Evidence-Backed Requirement Verification",
@@ -30,7 +29,7 @@ export default function RootLayout({
       lang="en"
       className={`${inter.variable} ${sourceSerif.variable}`}
     >
-      <body className="min-h-screen bg-[#F8FAFC] text-[#0F2132]">
+      <body className="min-h-screen bg-[#F7F6F2] text-[#141413]">
         {children}
       </body>
     </html>

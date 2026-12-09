@@ -1,15 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import {
-  ArrowLeft,
-  Check,
-  Code2,
-  Copy,
-  FileText,
-  Mail,
-  RotateCcw,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, Copy, FileCode2, FileText, MessageSquare } from "lucide-react";
 import {
   formatClientMessage,
   formatDevSpecMarkdown,
@@ -21,62 +13,59 @@ import {
   createInitialWorkspaceState,
   unlockResolution,
 } from "@/lib/resolve";
-import {
+import type {
   AnalyzeResponse,
   ClientQuestion,
-  DeliverableItem,
-  DraftBrief,
   QuestionPriority,
   WorkspaceState,
 } from "@/lib/types";
+import { BrandMark } from "./BrandMark";
 import { DeliverablesTab } from "./DeliverablesTab";
 import { EditableBriefTab } from "./EditableBriefTab";
 import { EvidenceSourcePane } from "./EvidenceSourcePane";
 import { QuestionsTab } from "./QuestionsTab";
 import { ReviewConflictsTab } from "./ReviewConflictsTab";
 
-type ActiveTab = "review" | "deliverables" | "questions" | "brief";
-
 interface ReviewWorkspaceProps {
   initialResult: AnalyzeResponse;
   onStartNew: () => void;
 }
 
-export function ReviewWorkspace({
-  initialResult,
-  onStartNew,
-}: ReviewWorkspaceProps) {
+type WorkspaceTab = "review" | "deliverables" | "questions" | "brief";
+type CopyKind = "client" | "brief" | "spec";
+
+export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspaceProps) {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     createInitialWorkspaceState(initialResult)
   );
-  const [activeTab, setActiveTab] = useState<ActiveTab>("review");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("review");
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
-  const [copiedMode, setCopiedMode] = useState<string | null>(null);
+  const [copiedKind, setCopiedKind] = useState<CopyKind | null>(null);
+
+  useEffect(() => {
+    setWorkspace(createInitialWorkspaceState(initialResult));
+    setActiveTab("review");
+    setActiveItemId(null);
+    setCopiedKind(null);
+  }, [initialResult]);
 
   const { decisionAreas, coverage, resolvedCount } = computeLiveCoverage(
     workspace.baseResult,
     workspace.userDecisions
   );
 
-  async function handleCopy(mode: "client" | "brief" | "spec") {
-    const content =
-      mode === "client"
-        ? formatClientMessage(workspace)
-        : mode === "brief"
-        ? formatFullBriefMarkdown(workspace)
-        : formatDevSpecMarkdown(workspace);
-
-    await navigator.clipboard.writeText(content);
-    setCopiedMode(mode);
-    setTimeout(() => setCopiedMode((prev) => (prev === mode ? null : prev)), 2000);
-  }
+  const openQuestionsCount = workspace.questions.filter(
+    (q) => !q.linked_gap_id || !workspace.userDecisions[q.linked_gap_id]
+  ).length;
 
   function handleSelectSpanItem(itemId: string) {
     setActiveTab("review");
     setActiveItemId(itemId);
     setTimeout(() => {
       const el = document.getElementById(`review-card-${itemId}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }, 60);
   }
 
@@ -94,200 +83,156 @@ export function ReviewWorkspace({
     setWorkspace((prev) => unlockResolution(prev, id));
   }
 
-  function handleResetAll() {
-    setWorkspace(createInitialWorkspaceState(workspace.baseResult));
+  function handleResolveLinkedGap(question: ClientQuestion, decisionText: string) {
+    const gapId = question.linked_gap_id;
+    if (!gapId) return;
+
+    const { baseResult } = workspace;
+    let targetType: "UNCLEAR" | "MISSING" | "CONFLICT" = "MISSING";
+    let title = question.question;
+
+    const conflict = baseResult.conflicts.find((c) => c.id === gapId);
+    const unclear = baseResult.unclear_items.find((u) => u.id === gapId);
+    const missing = baseResult.missing_decisions.find((m) => m.id === gapId);
+
+    if (conflict) {
+      targetType = "CONFLICT";
+      title = conflict.summary;
+    } else if (unclear) {
+      targetType = "UNCLEAR";
+      title = unclear.title;
+    } else if (missing) {
+      targetType = "MISSING";
+      title = missing.title;
+    }
+
+    setWorkspace((prev) =>
+      applyResolution(prev, {
+        id: gapId,
+        targetType,
+        area: question.area,
+        title,
+        decisionText,
+      })
+    );
   }
 
-  function handleToggleDeliverable(id: string) {
-    setWorkspace((prev) => ({
-      ...prev,
-      deliverablesChecked: {
-        ...prev.deliverablesChecked,
-        [id]: !prev.deliverablesChecked[id],
-      },
-    }));
+  async function handleCopy(kind: CopyKind) {
+    const text =
+      kind === "client"
+        ? formatClientMessage(workspace)
+        : kind === "brief"
+        ? formatFullBriefMarkdown(workspace)
+        : formatDevSpecMarkdown(workspace);
+
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+
+    setCopiedKind(kind);
+    setTimeout(() => {
+      setCopiedKind((curr) => (curr === kind ? null : curr));
+    }, 2000);
   }
 
-  function handleUpdateDeliverable(id: string, patch: Partial<DeliverableItem>) {
-    setWorkspace((prev) => ({
-      ...prev,
-      deliverables: prev.deliverables.map((d) =>
-        d.id === id ? { ...d, ...patch } : d
-      ),
-    }));
+  function handleReset() {
+    setWorkspace(createInitialWorkspaceState(initialResult));
+    setActiveItemId(null);
   }
-
-  function handleAddDeliverable(title: string, description: string) {
-    const id = `del_custom_${Date.now()}`;
-    setWorkspace((prev) => ({
-      ...prev,
-      deliverables: [
-        ...prev.deliverables,
-        {
-          id,
-          title,
-          description,
-          status: "CONFIRMED_SCOPE",
-          blocked_by_id: null,
-          blocked_by_label: null,
-        },
-      ],
-      deliverablesChecked: { ...prev.deliverablesChecked, [id]: false },
-    }));
-  }
-
-  function handleDeleteDeliverable(id: string) {
-    setWorkspace((prev) => ({
-      ...prev,
-      deliverables: prev.deliverables.filter((d) => d.id !== id),
-    }));
-  }
-
-  function handleUpdateQuestion(id: string, patch: Partial<ClientQuestion>) {
-    setWorkspace((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q) =>
-        q.id === id ? { ...q, ...patch } : q
-      ),
-    }));
-  }
-
-  function handleAddQuestion(priority: QuestionPriority, question: string) {
-    const id = `q_custom_${Date.now()}`;
-    setWorkspace((prev) => ({
-      ...prev,
-      questions: [
-        ...prev.questions,
-        {
-          id,
-          priority,
-          area: "General",
-          question,
-          why_it_matters: "Added during review.",
-          linked_gap_id: null,
-        },
-      ],
-    }));
-  }
-
-  function handleDeleteQuestion(id: string) {
-    setWorkspace((prev) => ({
-      ...prev,
-      questions: prev.questions.filter((q) => q.id !== id),
-    }));
-  }
-
-  function handleUpdateBrief(patch: Partial<DraftBrief>) {
-    setWorkspace((prev) => ({
-      ...prev,
-      draftBrief: { ...prev.draftBrief, ...patch },
-    }));
-  }
-
-  const tabs: { id: ActiveTab; label: string; badge?: number }[] = [
-    {
-      id: "review",
-      label: "Review & Conflicts",
-      badge: coverage.open_blockers,
-    },
-    {
-      id: "deliverables",
-      label: "Deliverables Checklist",
-      badge: workspace.deliverables.length,
-    },
-    {
-      id: "questions",
-      label: "Client Questions",
-      badge: workspace.questions.length,
-    },
-    {
-      id: "brief",
-      label: "Editable Brief",
-    },
-  ];
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-screen bg-[#F7F6F2] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[#E7E5DF] bg-white/95 backdrop-blur-sm">
+        <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <BrandMark size={24} />
+              <span className="text-[15px] font-semibold tracking-tight text-[#141413]">
+                BriefReady
+              </span>
+            </div>
+
+            <span className="hidden sm:inline-block h-4 w-px bg-[#E7E5DF]" />
+
             <button
               type="button"
               onClick={onStartNew}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              className="br-btn rounded-[8px] border border-[#E7E5DF] bg-[#FAF9F6] px-2.5 py-1 text-[13px] font-medium text-[#141413] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5" />
               New Request
             </button>
-            <div className="hidden sm:flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#0F2132] text-white text-[11px] font-bold">
-                BR
+
+            <div className="hidden md:flex items-center gap-2 text-[13px] text-[#57554E] br-nums">
+              <span>
+                {coverage.covered_areas}/{coverage.total_areas} areas covered
               </span>
-              <span className="font-display text-base font-bold text-[#0F2132]">
-                BriefReady
+              <span className="text-[#D6D3CB]">·</span>
+              <span
+                className={
+                  coverage.open_blockers === 0 ? "text-[#166534] font-medium" : ""
+                }
+              >
+                {coverage.open_blockers} open blockers
               </span>
             </div>
           </div>
 
-          {/* 3 Copy Modes + Reset */}
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => handleCopy("client")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F2132] hover:bg-slate-50 shrink-0 cursor-pointer"
+              className="br-btn rounded-[9px] border border-[#E7E5DF] bg-[#FAF9F6] px-3 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {copiedMode === "client" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              {copiedKind === "client" ? (
+                <Check className="w-3.5 h-3.5 text-[#16A34A]" />
               ) : (
-                <Mail className="h-3.5 w-3.5 text-slate-500" />
+                <MessageSquare className="w-3.5 h-3.5 text-[#57554E]" />
               )}
-              {copiedMode === "client" ? "Copied!" : "Copy Client Message"}
+              <span>{copiedKind === "client" ? "Copied!" : "Copy Client Message"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleCopy("brief")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F2132] hover:bg-slate-50 shrink-0 cursor-pointer"
+              className="br-btn rounded-[9px] border border-[#E7E5DF] bg-[#FAF9F6] px-3 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {copiedMode === "brief" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              {copiedKind === "brief" ? (
+                <Check className="w-3.5 h-3.5 text-[#16A34A]" />
               ) : (
-                <FileText className="h-3.5 w-3.5 text-slate-500" />
+                <FileText className="w-3.5 h-3.5 text-[#57554E]" />
               )}
-              {copiedMode === "brief" ? "Copied!" : "Copy Full Brief"}
+              <span>{copiedKind === "brief" ? "Copied!" : "Copy Full Brief"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleCopy("spec")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2132] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#19334d] shrink-0 cursor-pointer"
+              className="br-btn rounded-[9px] bg-[#141413] px-3.5 py-1.5 text-[13px] font-medium text-[#F7F6F2] hover:bg-[#262624] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {copiedMode === "spec" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-300" />
+              {copiedKind === "spec" ? (
+                <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
               ) : (
-                <Code2 className="h-3.5 w-3.5" />
+                <FileCode2 className="w-3.5 h-3.5" />
               )}
-              {copiedMode === "spec" ? "Copied!" : "Copy SPEC.md"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetAll}
-              title="Reset all inline edits and locked decisions"
-              className="hidden md:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
+              <span>{copiedKind === "spec" ? "Copied SPEC.md!" : "Copy SPEC.md"}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Two-Pane Split Workspace */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 py-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Pane: Sticky Column Wrapper */}
+      <main className="flex-1 max-w-[1260px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5 lg:sticky lg:top-18 self-start">
             <EvidenceSourcePane
               segments={workspace.baseResult.highlight_segments}
@@ -301,40 +246,85 @@ export function ReviewWorkspace({
             />
           </div>
 
-          {/* Right Pane: 4 Structured Tabs */}
-          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50/70 px-3 pt-2 flex items-center gap-1 overflow-x-auto">
-              {tabs.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? "border-[#0F2132] bg-white text-[#0F2132]"
-                        : "border-transparent text-slate-500 hover:text-[#0F2132]"
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {typeof tab.badge === "number" && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                          active
-                            ? "bg-[#0F2132] text-white"
-                            : "bg-slate-200 text-slate-600"
-                        }`}
-                      >
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+          <div className="lg:col-span-7 br-card overflow-hidden">
+            <div
+              role="tablist"
+              aria-label="Workspace views"
+              className="border-b border-[#E7E5DF] bg-[#FAF9F6] px-3 sm:px-4 pt-3 flex items-center gap-1 overflow-x-auto"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "review"}
+                onClick={() => setActiveTab("review")}
+                className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
+                  activeTab === "review"
+                    ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
+                    : "border-transparent text-[#57554E] hover:text-[#141413]"
+                }`}
+              >
+                <span>Review &amp; Conflicts</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[12px] font-medium br-nums ${
+                    coverage.open_blockers > 0
+                      ? "bg-[#FEF9EC] text-[#92400E] border border-[#F3D8A6]"
+                      : "bg-[#ECFDF5] text-[#166534] border border-[#BBF7D0]"
+                  }`}
+                >
+                  {coverage.open_blockers}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "deliverables"}
+                onClick={() => setActiveTab("deliverables")}
+                className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
+                  activeTab === "deliverables"
+                    ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
+                    : "border-transparent text-[#57554E] hover:text-[#141413]"
+                }`}
+              >
+                <span>Deliverables</span>
+                <span className="rounded-full border border-[#E7E5DF] bg-white px-2 py-0.5 text-[12px] font-medium text-[#57554E] br-nums">
+                  {workspace.deliverables.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "questions"}
+                onClick={() => setActiveTab("questions")}
+                className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
+                  activeTab === "questions"
+                    ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
+                    : "border-transparent text-[#57554E] hover:text-[#141413]"
+                }`}
+              >
+                <span>Client Questions</span>
+                <span className="rounded-full border border-[#E7E5DF] bg-white px-2 py-0.5 text-[12px] font-medium text-[#57554E] br-nums">
+                  {openQuestionsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "brief"}
+                onClick={() => setActiveTab("brief")}
+                className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
+                  activeTab === "brief"
+                    ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
+                    : "border-transparent text-[#57554E] hover:text-[#141413]"
+                }`}
+              >
+                <span>Editable Brief</span>
+              </button>
             </div>
 
-            <div className="p-3.5 sm:p-4">
+            <div className="p-5 sm:p-6 bg-white">
               {activeTab === "review" && (
                 <ReviewConflictsTab
                   confirmedItems={workspace.baseResult.confirmed_items}
@@ -353,10 +343,58 @@ export function ReviewWorkspace({
                 <DeliverablesTab
                   deliverables={workspace.deliverables}
                   checkedMap={workspace.deliverablesChecked}
-                  onToggleChecked={handleToggleDeliverable}
-                  onUpdateDeliverable={handleUpdateDeliverable}
-                  onAddDeliverable={handleAddDeliverable}
-                  onDeleteDeliverable={handleDeleteDeliverable}
+                  onToggleChecked={(id) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      deliverablesChecked: {
+                        ...prev.deliverablesChecked,
+                        [id]: !prev.deliverablesChecked[id],
+                      },
+                    }))
+                  }
+                  onUpdateDeliverable={(id, patch) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      deliverables: prev.deliverables.map((d) =>
+                        d.id === id ? { ...d, ...patch } : d
+                      ),
+                    }))
+                  }
+                  onAddDeliverable={(title, description) =>
+                    setWorkspace((prev) => {
+                      const newId = `deliv-custom-${Date.now()}`;
+                      return {
+                        ...prev,
+                        deliverables: [
+                          ...prev.deliverables,
+                          {
+                            id: newId,
+                            title,
+                            description,
+                            status: "USER_DECIDED",
+                            blocked_by_id: null,
+                            blocked_by_label: null,
+                            unblocked_by_decision: "Added manually during review",
+                          },
+                        ],
+                        deliverablesChecked: {
+                          ...prev.deliverablesChecked,
+                          [newId]: false,
+                        },
+                      };
+                    })
+                  }
+                  onDeleteDeliverable={(id) =>
+                    setWorkspace((prev) => {
+                      const nextChecked = { ...prev.deliverablesChecked };
+                      delete nextChecked[id];
+                      return {
+                        ...prev,
+                        deliverables: prev.deliverables.filter((d) => d.id !== id),
+                        deliverablesChecked: nextChecked,
+                      };
+                    })
+                  }
                 />
               )}
 
@@ -364,10 +402,37 @@ export function ReviewWorkspace({
                 <QuestionsTab
                   questions={workspace.questions}
                   userDecisions={workspace.userDecisions}
-                  onUpdateQuestion={handleUpdateQuestion}
-                  onAddQuestion={handleAddQuestion}
-                  onDeleteQuestion={handleDeleteQuestion}
-                  onResolveLinkedGap={handleResolve}
+                  onUpdateQuestion={(id, patch) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      questions: prev.questions.map((q) =>
+                        q.id === id ? { ...q, ...patch } : q
+                      ),
+                    }))
+                  }
+                  onAddQuestion={(priority: QuestionPriority, area: string, question: string) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      questions: [
+                        ...prev.questions,
+                        {
+                          id: `q-custom-${Date.now()}`,
+                          priority,
+                          area,
+                          question,
+                          why_it_matters: "Added during review.",
+                          linked_gap_id: null,
+                        },
+                      ],
+                    }))
+                  }
+                  onDeleteQuestion={(id) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      questions: prev.questions.filter((q) => q.id !== id),
+                    }))
+                  }
+                  onResolveLinkedGap={handleResolveLinkedGap}
                   onUnlockGap={handleUnlock}
                 />
               )}
@@ -376,25 +441,49 @@ export function ReviewWorkspace({
                 <EditableBriefTab
                   draftBrief={workspace.draftBrief}
                   baseBrief={workspace.baseResult.draft_brief}
-                  onUpdateBrief={handleUpdateBrief}
-                  onReset={handleResetAll}
+                  onUpdateBrief={(nextBrief) =>
+                    setWorkspace((prev) => ({
+                      ...prev,
+                      draftBrief: nextBrief,
+                    }))
+                  }
+                  onReset={handleReset}
                 />
               )}
             </div>
 
-            {/* Footer Copy Bar */}
-            <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span>
-                Edits &amp; locked decisions sync across all exports immediately.
-              </span>
-              <button
-                type="button"
-                onClick={() => handleCopy("brief")}
-                className="inline-flex items-center gap-1 font-semibold text-[#0F2132] hover:underline cursor-pointer"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                {copiedMode === "brief" ? "Brief Copied" : "Copy Brief (.md)"}
-              </button>
+            <div className="border-t border-[#ECEAE4] bg-[#FAF9F6] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[13px] text-[#57554E]">
+                All edits and <span className="font-medium text-[#1E40AF]">User-Decided</span> locks
+                sync across copy exports immediately.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopy("client")}
+                  className="br-btn rounded-[8px] border border-[#E7E5DF] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#141413] hover:bg-[#FAF9F6] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#57554E]" />
+                  {copiedKind === "client" ? "Copied!" : "Client Message"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopy("brief")}
+                  className="br-btn rounded-[8px] border border-[#E7E5DF] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#141413] hover:bg-[#FAF9F6] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#57554E]" />
+                  {copiedKind === "brief" ? "Copied!" : "Full Brief"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopy("spec")}
+                  className="br-btn rounded-[8px] border border-[#E7E5DF] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#141413] hover:bg-[#FAF9F6] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#57554E]" />
+                  {copiedKind === "spec" ? "Copied!" : "SPEC.md"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
