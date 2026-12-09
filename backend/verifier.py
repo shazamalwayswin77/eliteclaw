@@ -381,6 +381,7 @@ def verify_extraction(
                     id=item.id,
                     area=item.area,
                     area_id=item.area_id,
+                    brief_field=item.brief_field,
                     title=item.title,
                     impact=item.why_unclear,
                     suggested_options=item.suggested_options,
@@ -396,6 +397,7 @@ def verify_extraction(
                     why_unclear=item.why_unclear,
                     area=item.area,
                     area_id=item.area_id,
+                    brief_field=item.brief_field,
                     spans=matched,
                     downgraded_from_confirmed=False,
                     suggested_options=item.suggested_options,
@@ -410,6 +412,7 @@ def verify_extraction(
                     why_unclear=item.why_unclear,
                     area=item.area,
                     area_id=item.area_id,
+                    brief_field=item.brief_field,
                     spans=[],
                     downgraded_from_confirmed=False,
                     suggested_options=item.suggested_options,
@@ -448,6 +451,7 @@ def verify_extraction(
                 span_b=span_b,
                 resolution_question=conflict.resolution_question,
                 area_id=conflict.area_id,
+                brief_field=conflict.brief_field,
                 suggested_options=conflict.suggested_options,
             )
         )

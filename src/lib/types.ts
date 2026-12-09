@@ -33,6 +33,14 @@ export interface ConfirmedItem {
   spans: QuoteSpan[];
 }
 
+export type BriefFieldKey =
+  | "target_users"
+  | "deliverables_and_pages"
+  | "core_features"
+  | "constraints_and_exclusions"
+  | "timeline_deadline"
+  | "content_and_responsibilities";
+
 export interface DecisionOption {
   label: string;
   decision: string;
@@ -45,6 +53,7 @@ export interface UnclearItem {
   why_unclear: string;
   area: string;
   area_id?: string | null;
+  brief_field?: BriefFieldKey | null;
   spans: QuoteSpan[];
   downgraded_from_confirmed: boolean;
   suggested_options?: DecisionOption[];
@@ -54,6 +63,7 @@ export interface MissingDecision {
   id: string;
   area: string;
   area_id?: string | null;
+  brief_field?: BriefFieldKey | null;
   title: string;
   impact: string;
   suggested_options?: DecisionOption[];
@@ -66,6 +76,7 @@ export interface ConflictItem {
   span_b: QuoteSpan;
   resolution_question: string;
   area_id?: string | null;
+  brief_field?: BriefFieldKey | null;
   suggested_options?: DecisionOption[];
 }
 

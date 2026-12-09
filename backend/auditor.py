@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 from backend.schemas import (
     AnalyzeResponse,
+    BriefFieldKey,
     ClientQuestion,
     DecisionArea,
     DecisionAreaStatus,
@@ -253,6 +256,62 @@ def compute_coverage(
     )
 
 
+_BRIEF_FIELD_RULES: tuple[tuple[BriefFieldKey, re.Pattern[str]], ...] = (
+    (
+        "timeline_deadline",
+        re.compile(r"\b(timeline|deadline|launch|schedule|quickly|asap|timeframe|eta|dates?)\b"),
+    ),
+    (
+        "content_and_responsibilities",
+        re.compile(
+            r"\b(content|copy|images?|media|assets?|responsibilit(?:y|ies)|owner(?:ship)?|hosting|domain|brand(?:ing)?)\b"
+        ),
+    ),
+    (
+        "deliverables_and_pages",
+        re.compile(r"\b(pages?|deliverables?|screens?|sitemap|sections?|navigation|structure)\b"),
+    ),
+    (
+        "target_users",
+        re.compile(r"\b(target\s*users?|audience|personas?|roles?|who\s+uses)\b"),
+    ),
+    (
+        "constraints_and_exclusions",
+        re.compile(
+            r"\b(constraints?|budget|platform|stack|browser|design|visual|modern|style|aesthetic|offline|sync|limit)\b"
+        ),
+    ),
+    (
+        "core_features",
+        re.compile(
+            r"\b(features?|functional(?:ity)?|workflows?|actions?|core\s+function|interactive|capabilit(?:y|ies))\b"
+        ),
+    ),
+)
+
+
+def _infer_brief_field(*parts: str | None) -> BriefFieldKey | None:
+    """Match primary labels first so secondary impact notes (e.g. 'delays launch') don't misclassify."""
+    for candidate in (parts[:-1] if len(parts) > 1 else parts):
+        text = (candidate or "").lower()
+        if not text:
+            continue
+        for field_key, pattern in _BRIEF_FIELD_RULES:
+            if pattern.search(text):
+                return field_key
+    joined_primary = " ".join(p for p in parts[:-1] if p).lower() if len(parts) > 1 else ""
+    if joined_primary:
+        for field_key, pattern in _BRIEF_FIELD_RULES:
+            if pattern.search(joined_primary):
+                return field_key
+    fallback_text = (parts[-1] or "").lower() if parts else ""
+    if fallback_text:
+        for field_key, pattern in _BRIEF_FIELD_RULES:
+            if pattern.search(fallback_text):
+                return field_key
+    return None
+
+
 def _normalize_draft_brief(
     raw: DraftBrief,
     outcome: VerificationOutcome,
@@ -290,6 +349,7 @@ def build_verified_response(
             id=m.id,
             area=m.area,
             area_id=m.area_id,
+            brief_field=m.brief_field or _infer_brief_field(m.area, m.title, m.impact),
             title=m.title,
             impact=m.impact,
             suggested_options=m.suggested_options,
@@ -298,8 +358,19 @@ def build_verified_response(
     ]
     for promoted in outcome.promoted_missing_decisions:
         if promoted.id not in existing_ids:
+            if not promoted.brief_field:
+                promoted.brief_field = _infer_brief_field(
+                    promoted.area, promoted.title, promoted.impact
+                )
             missing_decisions.append(promoted)
             existing_ids.add(promoted.id)
+
+    for item in outcome.unclear_items:
+        if not item.brief_field:
+            item.brief_field = _infer_brief_field(item.area, item.title, item.why_unclear)
+    for cf in outcome.conflicts:
+        if not cf.brief_field:
+            cf.brief_field = _infer_brief_field(cf.summary, cf.resolution_question)
 
     decision_areas = _build_and_derive_decision_areas(
         extraction=extraction,

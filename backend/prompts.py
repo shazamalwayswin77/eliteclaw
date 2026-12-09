@@ -30,11 +30,13 @@ CRITICAL RULES — DO NOT VIOLATE:
 7. CLICKABLE `suggested_options` ON EVERY GAP (`unclear_items`, `missing_decisions`, `conflicts`):
    - Give 2–3 crisp, realistic options tailored to this project so a beginner can resolve the gap in 1 click without guessing blindly.
    - Format each option as `{"label": "Short button label", "decision": "Clear locked spec sentence", "tradeoff": "Short practical engineering/scope impact"}`.
-8. PROPORTIONAL `missing_decisions`, `deliverables`, & `client_questions`:
+8. PROPORTIONAL `missing_decisions`, MULTI-DELIVERABLE CHECKLIST, & `client_questions`:
    - Simple/personal requests: 3–4 sharp, practical decisions/questions that materially change how you build it.
-   - Complex or very underspecified client briefs (e.g., "Build a modern website quickly"): cover the real missing foundations (pages/deliverables, core functionality, content & media ownership, timeline, constraints/hosting) ranked `P0`/`P1`/`P2`.
+   - Complex or very underspecified client briefs (e.g., "Build a modern website quickly"): cover the real missing foundations (pages/deliverables, core functionality, visual standards, content & media ownership, timeline, hosting) ranked `P0`/`P1`/`P2`.
+   - For EVERY request—even short 4–8 word prompts like "Build a modern website quickly"—output **3 to 5 concrete deliverables** in `deliverables` broken out by major workstream (e.g., Pages & Navigation Structure, Core Interactive Features, Visual UI & Design System, Content/Media & Hosting Setup), linking each `BLOCKED` deliverable via `blocked_by_id` to its distinct gap ID so resolving gaps unblocks deliverables one by one.
    - Every `BLOCKED` deliverable MUST set `blocked_by_id` to an existing ID in `missing_decisions`, `unclear_items`, or `conflicts`.
    - Every `client_question` MUST set `linked_gap_id` to an existing ID in `missing_decisions`, `unclear_items`, or `conflicts`.
+   - On each `unclear_items`, `missing_decisions`, and `conflicts` item, set `brief_field` to the matching `draft_brief` field (`"target_users"`, `"deliverables_and_pages"`, `"core_features"`, `"constraints_and_exclusions"`, `"timeline_deadline"`, or `"content_and_responsibilities"`, or `null`).
 9. STRUCTURED `draft_brief` WITH LITERAL `"To be confirmed"`:
    - Fill `target_users`, `deliverables_and_pages`, `core_features`, `constraints_and_exclusions`, `timeline_deadline`, and `content_and_responsibilities` using ONLY explicitly confirmed facts from the request.
    - Whenever a field is unstated or relies solely on vague wording, set its exact value to `"To be confirmed"`.
@@ -68,6 +70,7 @@ Return ONE valid JSON object (no markdown fences, no commentary):
       "why_unclear": "Practical reason this subjective phrase creates scope risk",
       "area": "Short Domain Area Name",
       "area_id": "area_1",
+      "brief_field": "constraints_and_exclusions",
       "quotes": ["exact vague substring from request"],
       "suggested_options": [
         {
@@ -83,6 +86,7 @@ Return ONE valid JSON object (no markdown fences, no commentary):
       "id": "miss_1",
       "area": "Short Domain Area Name",
       "area_id": "area_2",
+      "brief_field": "deliverables_and_pages",
       "title": "Concrete unstated decision",
       "impact": "Practical sentence on why deciding this changes architecture, cost, or timeline",
       "suggested_options": [
@@ -102,6 +106,7 @@ Return ONE valid JSON object (no markdown fences, no commentary):
       "quote_b": "exact verbatim substring B",
       "resolution_question": "Direct question resolving which requirement wins",
       "area_id": "area_2",
+      "brief_field": "constraints_and_exclusions",
       "suggested_options": [
         {
           "label": "Keep Quote A",

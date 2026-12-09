@@ -357,9 +357,151 @@ def test_conflict_preserves_suggested_options() -> None:
 def test_prompt_enforces_rubric_extraction_rules() -> None:
     prompt_lower = SYSTEM_PROMPT.lower()
     assert "deliverables" in prompt_lower
+    assert "3 to 5 concrete deliverables" in prompt_lower
     assert "responsibilities" in prompt_lower
     assert "dates/deadlines" in prompt_lower
     assert "to be confirmed" in prompt_lower
     assert "suggested_options" in prompt_lower
+    assert "brief_field" in prompt_lower
     assert "verbatim" in prompt_lower
     assert "suggested_options" in build_user_prompt("Build a website")
+
+
+def test_auditor_infers_brief_field_for_quick_lock_mapping() -> None:
+    src = "Build a modern website quickly"
+    extraction = LLMExtractionResult(
+        decision_areas=[
+            RawDecisionArea(id="a1", name="Scope", status="MISSING", summary="Missing pages"),
+            RawDecisionArea(id="a2", name="Style", status="UNCLEAR", summary="Vague modern wording"),
+        ],
+        confirmed_items=[],
+        unclear_items=[
+            RawUnclearItem(
+                id="unc_modern",
+                title="Subjective 'modern' design expectation",
+                why_unclear="No visual standard provided.",
+                area="Visual Standards",
+                area_id="a2",
+                quotes=["modern"],
+            ),
+            RawUnclearItem(
+                id="unc_fast",
+                title="Unbounded 'quickly' timeline",
+                why_unclear="No concrete deadline.",
+                area="Timeline & Launch",
+                area_id="a1",
+                quotes=["quickly"],
+            ),
+        ],
+        missing_decisions=[
+            RawMissingDecision(
+                id="miss_pages",
+                area="Pages & Deliverables",
+                area_id="a1",
+                title="Required pages and site structure",
+                impact="Defines sitemap.",
+            ),
+            RawMissingDecision(
+                id="miss_features",
+                area="Core Interactive Features",
+                area_id="a1",
+                title="Required forms and workflows",
+                impact="Defines backend/JS needs.",
+            ),
+            RawMissingDecision(
+                id="miss_content",
+                area="Content & Responsibilities",
+                area_id="a2",
+                title="Who owns copy, media, and hosting responsibilities",
+                impact="Prevents launch bottlenecks.",
+            ),
+        ],
+        conflicts=[],
+        deliverables=[],
+        client_questions=[],
+        draft_brief=DraftBrief(summary="Website build pending core decisions."),
+    )
+    resp = build_verified_response(
+        source_text=src,
+        extraction=extraction,
+        outcome=verify_extraction(src, extraction),
+        provider="agy_cli",
+        model="gemini-4-hydrogen-low",
+        latency_ms=250,
+        used_fallback=False,
+        repair_attempted=False,
+    )
+    unclear_map = {u.id: u.brief_field for u in resp.unclear_items}
+    missing_map = {m.id: m.brief_field for m in resp.missing_decisions}
+    assert unclear_map["unc_modern"] == "constraints_and_exclusions"
+    assert unclear_map["unc_fast"] == "timeline_deadline"
+    assert missing_map["miss_pages"] == "deliverables_and_pages"
+    assert missing_map["miss_features"] == "core_features"
+    assert missing_map["miss_content"] == "content_and_responsibilities"
+
+
+def test_short_game_and_bakery_contradiction_archetypes() -> None:
+    game_src = "Create a simple 2D arcade game"
+    game_ext = LLMExtractionResult(
+        decision_areas=[
+            RawDecisionArea(id="a1", name="Gameplay & Controls", status="MISSING", summary="Genre and controls unstated.")
+        ],
+        confirmed_items=[
+            RawConfirmedItem(id="c1", title="2D arcade game", detail="2D arcade format.", area="Gameplay & Controls", area_id="a1", quotes=["2D arcade game"])
+        ],
+        unclear_items=[
+            RawUnclearItem(id="u1", title="Ambiguous 'simple' scope", why_unclear="Unclear level count.", area="Gameplay & Controls", area_id="a1", quotes=["simple"])
+        ],
+        missing_decisions=[
+            RawMissingDecision(id="m1", area="Target Platform", area_id="a1", title="Desktop web vs mobile controls", impact="Dictates input handling.")
+        ],
+        conflicts=[],
+        deliverables=[],
+        client_questions=[],
+        draft_brief=DraftBrief(summary="2D arcade game."),
+    )
+    game_resp = build_verified_response(
+        source_text=game_src,
+        extraction=game_ext,
+        outcome=verify_extraction(game_src, game_ext),
+        provider="agy_cli",
+        model="gemini-4-hydrogen-low",
+        latency_ms=200,
+        used_fallback=False,
+        repair_attempted=False,
+    )
+    assert game_resp.draft_brief.timeline_deadline == TO_BE_CONFIRMED
+    assert game_resp.unclear_items[0].spans[0].quote == "simple"
+
+    bakery_src = "Build an offline-only bakery order tracker with real-time cloud inventory sync across stores."
+    bakery_ext = LLMExtractionResult(
+        decision_areas=[RawDecisionArea(id="a1", name="Sync", status="UNCLEAR", summary="Offline vs cloud clash.")],
+        confirmed_items=[],
+        unclear_items=[],
+        missing_decisions=[],
+        conflicts=[
+            RawConflictItem(
+                id="cf1",
+                summary="Offline-only conflicts with real-time cloud inventory sync.",
+                quote_a="offline-only",
+                quote_b="real-time cloud inventory sync",
+                resolution_question="Use offline cache with periodic sync or cloud-first?",
+                area_id="a1",
+            )
+        ],
+        deliverables=[],
+        client_questions=[],
+        draft_brief=DraftBrief(summary="Bakery tracker with conflicting sync constraint."),
+    )
+    bakery_resp = build_verified_response(
+        source_text=bakery_src,
+        extraction=bakery_ext,
+        outcome=verify_extraction(bakery_src, bakery_ext),
+        provider="agy_cli",
+        model="gemini-4-hydrogen-low",
+        latency_ms=200,
+        used_fallback=False,
+        repair_attempted=False,
+    )
+    assert len(bakery_resp.conflicts) == 1
+    assert bakery_resp.conflicts[0].brief_field == "constraints_and_exclusions"

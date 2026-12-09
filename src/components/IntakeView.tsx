@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, Loader2, Server, ShieldCheck } from "lucide-react";
-import { buildApiUrl } from "@/lib/api";
+import { useState } from "react";
+import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 
 interface IntakeViewProps {
   initialText?: string;
   isLoading: boolean;
   errorMessage: string | null;
-  apiOrigin?: string;
-  onApiOriginChange?: (nextOrigin: string) => string;
   onSubmit: (requestText: string) => void;
 }
 
@@ -35,47 +32,12 @@ export function IntakeView({
   initialText = "",
   isLoading,
   errorMessage,
-  apiOrigin = "",
-  onApiOriginChange,
   onSubmit,
 }: IntakeViewProps) {
   const [text, setText] = useState(initialText);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [showBackendBar, setShowBackendBar] = useState(false);
-  const [backendDraft, setBackendDraft] = useState(apiOrigin);
-  const [backendStatus, setBackendStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    setBackendDraft(apiOrigin);
-    if (
-      apiOrigin ||
-      (typeof window !== "undefined" && window.location.hostname.endsWith("github.io"))
-    ) {
-      setShowBackendBar(true);
-    }
-  }, [apiOrigin]);
 
   const trimmedLen = text.trim().length;
-
-  async function handleSaveAndCheckBackend() {
-    const updated = onApiOriginChange ? onApiOriginChange(backendDraft) : backendDraft.trim();
-    setBackendDraft(updated);
-    setBackendStatus("Checking...");
-    try {
-      const resp = await fetch(buildApiUrl("/api/health", updated));
-      if (!resp.ok) {
-        setBackendStatus(`HTTP ${resp.status}`);
-        return;
-      }
-      const data = await resp.json().catch(() => null);
-      const first = data?.providers_configured?.[0];
-      setBackendStatus(
-        first ? `Connected (${first.provider}: ${first.model})` : "Connected"
-      );
-    } catch {
-      setBackendStatus("Unreachable");
-    }
-  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -223,41 +185,6 @@ export function IntakeView({
               </button>
             </div>
           </form>
-
-          <div className="mt-3 flex flex-col gap-2 text-xs text-slate-500">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setShowBackendBar((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-slate-500 hover:text-[#0F2132] cursor-pointer"
-              >
-                <Server className="h-3.5 w-3.5" />
-                {apiOrigin ? `VPS Backend: ${apiOrigin}` : "Backend: Same-origin (/api)"}
-              </button>
-              {backendStatus && (
-                <span className="font-medium text-slate-600">{backendStatus}</span>
-              )}
-            </div>
-
-            {showBackendBar && (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                <input
-                  type="url"
-                  value={backendDraft}
-                  onChange={(e) => setBackendDraft(e.target.value)}
-                  placeholder="https://your-vps-tunnel.trycloudflare.com (empty = same origin)"
-                  className="flex-1 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-[#0F2132] focus:border-[#0F2132] focus:bg-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveAndCheckBackend}
-                  className="rounded border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-medium text-[#0F2132] hover:bg-slate-200 cursor-pointer"
-                >
-                  Save &amp; Test
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       </main>
     </div>

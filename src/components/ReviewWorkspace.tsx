@@ -188,10 +188,7 @@ export function ReviewWorkspace({
     {
       id: "review",
       label: "Review & Conflicts",
-      badge:
-        workspace.baseResult.conflicts.length +
-        workspace.baseResult.unclear_items.length +
-        workspace.baseResult.missing_decisions.length,
+      badge: coverage.open_blockers,
     },
     {
       id: "deliverables",

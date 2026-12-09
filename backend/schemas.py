@@ -10,6 +10,32 @@ DecisionAreaStatus = Literal["COVERED", "UNCLEAR", "MISSING"]
 DeliverableStatus = Literal["CONFIRMED_SCOPE", "BLOCKED"]
 QuestionPriority = Literal["P0", "P1", "P2"]
 HighlightKind = Literal["PLAIN", "CONFIRMED", "UNCLEAR", "CONFLICT"]
+BriefFieldKey = Literal[
+    "target_users",
+    "deliverables_and_pages",
+    "core_features",
+    "constraints_and_exclusions",
+    "timeline_deadline",
+    "content_and_responsibilities",
+]
+
+_VALID_BRIEF_FIELDS = {
+    "target_users",
+    "deliverables_and_pages",
+    "core_features",
+    "constraints_and_exclusions",
+    "timeline_deadline",
+    "content_and_responsibilities",
+}
+
+
+def _coerce_brief_field_key(value: object) -> BriefFieldKey | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().lower()
+    if cleaned in _VALID_BRIEF_FIELDS:
+        return cleaned  # type: ignore[return-value]
+    return None
 
 TO_BE_CONFIRMED = "To be confirmed"
 
@@ -158,8 +184,14 @@ class RawUnclearItem(BaseModel):
     why_unclear: str
     area: str = "Core Scope"
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     quotes: list[str] = Field(default_factory=list)
     suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("brief_field", mode="before")
+    @classmethod
+    def normalize_brief_field_key(cls, value: object) -> BriefFieldKey | None:
+        return _coerce_brief_field_key(value)
 
     @field_validator("suggested_options", mode="before")
     @classmethod
@@ -171,9 +203,15 @@ class RawMissingDecision(BaseModel):
     id: str
     area: str
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     title: str
     impact: str
     suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("brief_field", mode="before")
+    @classmethod
+    def normalize_brief_field_key(cls, value: object) -> BriefFieldKey | None:
+        return _coerce_brief_field_key(value)
 
     @field_validator("suggested_options", mode="before")
     @classmethod
@@ -188,7 +226,13 @@ class RawConflictItem(BaseModel):
     quote_b: str
     resolution_question: str
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("brief_field", mode="before")
+    @classmethod
+    def normalize_brief_field_key(cls, value: object) -> BriefFieldKey | None:
+        return _coerce_brief_field_key(value)
 
     @field_validator("suggested_options", mode="before")
     @classmethod
@@ -296,6 +340,7 @@ class UnclearItem(BaseModel):
     why_unclear: str
     area: str
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     spans: list[QuoteSpan] = Field(default_factory=list)
     downgraded_from_confirmed: bool = False
     suggested_options: list[DecisionOption] = Field(default_factory=list)
@@ -305,6 +350,7 @@ class MissingDecision(BaseModel):
     id: str
     area: str
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     title: str
     impact: str
     suggested_options: list[DecisionOption] = Field(default_factory=list)
@@ -317,6 +363,7 @@ class ConflictItem(BaseModel):
     span_b: QuoteSpan
     resolution_question: str
     area_id: str | None = None
+    brief_field: BriefFieldKey | None = None
     suggested_options: list[DecisionOption] = Field(default_factory=list)
 
 

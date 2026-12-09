@@ -1,5 +1,6 @@
 import {
   AnalyzeResponse,
+  BriefFieldKey,
   ClientQuestion,
   DecisionArea,
   DecisionAreaStatus,
@@ -93,10 +94,22 @@ export function applyResolution(
   };
 
   // Auto-populate matching 'To be confirmed' brief field live when a gap resolves it
-  const haystack = `${params.area} ${params.title}`.toLowerCase();
-  const matchedKey = matchBriefFieldKey(haystack);
-  if (matchedKey && isToBeConfirmed(nextDraftBrief[matchedKey])) {
-    nextDraftBrief[matchedKey] = cleaned;
+  const matchedKey = resolveBriefFieldForGap(
+    state.baseResult,
+    params.id,
+    params.area,
+    params.title
+  );
+  if (matchedKey) {
+    const baseVal = state.baseResult.draft_brief[matchedKey] || TO_BE_CONFIRMED;
+    if (isToBeConfirmed(baseVal)) {
+      nextDraftBrief[matchedKey] = buildResolvedFieldValue(
+        baseVal,
+        nextDecisions,
+        state.baseResult,
+        matchedKey
+      );
+    }
   }
 
   return {
@@ -107,24 +120,52 @@ export function applyResolution(
   };
 }
 
-type BriefStringKey =
-  | "target_users"
-  | "deliverables_and_pages"
-  | "core_features"
-  | "constraints_and_exclusions"
-  | "timeline_deadline"
-  | "content_and_responsibilities";
+function resolveBriefFieldForGap(
+  base: AnalyzeResponse,
+  gapId: string,
+  area: string,
+  title: string
+): BriefFieldKey | null {
+  const fromUnclear = base.unclear_items.find((u) => u.id === gapId)?.brief_field;
+  if (fromUnclear) return fromUnclear;
+  const fromMissing = base.missing_decisions.find((m) => m.id === gapId)?.brief_field;
+  if (fromMissing) return fromMissing;
+  const fromConflict = base.conflicts.find((c) => c.id === gapId)?.brief_field;
+  if (fromConflict) return fromConflict;
+  return matchBriefFieldKey(`${area} ${title}`.toLowerCase());
+}
 
-const BRIEF_FIELD_KEYWORDS: [BriefStringKey, RegExp][] = [
-  ["timeline_deadline", /\b(timeline|deadline|launch|schedule|quickly|asap|date)\b/],
-  ["content_and_responsibilities", /\b(content|copy|images?|assets?|responsib|ownership|hosting)\b/],
-  ["deliverables_and_pages", /\b(pages?|deliverables?|screens?|sitemap|sections?)\b/],
-  ["target_users", /\b(target users?|audience|who uses)\b/],
-  ["constraints_and_exclusions", /\b(constraints?|budget|platform|stack|browser)\b/],
-  ["core_features", /\b(features?|functionality|workflows?|actions?|core function)\b/],
+function buildResolvedFieldValue(
+  baseValue: string,
+  allDecisions: Record<string, UserDecision>,
+  base: AnalyzeResponse,
+  targetField: BriefFieldKey
+): string {
+  if (!isToBeConfirmed(baseValue)) {
+    return baseValue;
+  }
+  const matchingTexts: string[] = [];
+  for (const dec of Object.values(allDecisions)) {
+    const field = resolveBriefFieldForGap(base, dec.id, dec.area, dec.title);
+    if (field === targetField && dec.decisionText.trim()) {
+      if (!matchingTexts.includes(dec.decisionText.trim())) {
+        matchingTexts.push(dec.decisionText.trim());
+      }
+    }
+  }
+  return matchingTexts.length > 0 ? matchingTexts.join(" · ") : TO_BE_CONFIRMED;
+}
+
+const BRIEF_FIELD_KEYWORDS: [BriefFieldKey, RegExp][] = [
+  ["timeline_deadline", /\b(timeline|deadline|launch|schedule|quickly|asap|timeframe|eta|dates?)\b/],
+  ["content_and_responsibilities", /\b(content|copy|images?|media|assets?|responsibilit(?:y|ies)|owner(?:ship)?|hosting|domain|brand(?:ing)?)\b/],
+  ["deliverables_and_pages", /\b(pages?|deliverables?|screens?|sitemap|sections?|navigation|structure)\b/],
+  ["target_users", /\b(target\s*users?|audience|personas?|roles?|who\s+uses)\b/],
+  ["constraints_and_exclusions", /\b(constraints?|budget|platform|stack|browser|design|visual|modern|style|aesthetic|offline|sync|limit)\b/],
+  ["core_features", /\b(features?|functional(?:ity)?|workflows?|actions?|core\s+function|interactive|capabilit(?:y|ies))\b/],
 ];
 
-function matchBriefFieldKey(text: string): BriefStringKey | null {
+function matchBriefFieldKey(text: string): BriefFieldKey | null {
   for (const [key, pattern] of BRIEF_FIELD_KEYWORDS) {
     if (pattern.test(text)) {
       return key;
@@ -163,11 +204,22 @@ export function unlockResolution(state: WorkspaceState, id: string): WorkspaceSt
   };
 
   for (const [key] of BRIEF_FIELD_KEYWORDS) {
-    if (
-      nextDraftBrief[key] === removed.decisionText &&
-      isToBeConfirmed(state.baseResult.draft_brief[key])
-    ) {
-      nextDraftBrief[key] = TO_BE_CONFIRMED;
+    const baseVal = state.baseResult.draft_brief[key] || TO_BE_CONFIRMED;
+    if (isToBeConfirmed(baseVal) && nextDraftBrief[key] !== TO_BE_CONFIRMED) {
+      const prevVal = buildResolvedFieldValue(
+        baseVal,
+        state.userDecisions,
+        state.baseResult,
+        key
+      );
+      if (nextDraftBrief[key] === prevVal) {
+        nextDraftBrief[key] = buildResolvedFieldValue(
+          baseVal,
+          nextDecisions,
+          state.baseResult,
+          key
+        );
+      }
     }
   }
 
