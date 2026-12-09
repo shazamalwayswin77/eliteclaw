@@ -308,7 +308,7 @@ async def test_run_subprocess_and_pool_pipe_safety_and_opencode_default(monkeypa
 
     providers = get_configured_providers()
     assert providers[0].name == "opencode"
-    assert providers[0].model == "opencode/muse-ember-1.1-free"
+    assert providers[0].model == "opencode/deepseek-v4.1-flash-free"
 
     captured_kwargs: list[dict] = []
 
@@ -400,7 +400,7 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
         seen_calls.append((request.method, request.url.path, body))
         if request.method == "POST" and request.url.path == "/api/session":
             assert body is not None
-            assert body["model"] == {"providerID": "opencode", "id": "muse-ember-1.1-free"}
+            assert body["model"] == {"providerID": "opencode", "id": "deepseek-v4.1-flash-free"}
             return httpx.Response(200, json={"data": {"id": "ses_abc123"}})
         if request.method == "POST" and request.url.path == "/api/session/ses_abc123/generate":
             assert body is not None and "prompt" in body
@@ -423,7 +423,7 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
 
     meta = await extract_brief_components("App to create notes and manage tasks.")
     assert meta.provider == "opencode"
-    assert meta.model == "opencode/muse-ember-1.1-free"
+    assert meta.model == "opencode/deepseek-v4.1-flash-free"
     assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
     assert [c[:2] for c in seen_calls] == [
         ("POST", "/api/session"),

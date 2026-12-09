@@ -29,7 +29,7 @@ already running on your VPS:
      ~/.gemini/antigravity-cli/settings.json, or wrap with dbus-run-session.)
    - OpenCode free models check:
        opencode models
-     Pick a fast non-blocking free slug (e.g. `opencode/muse-ember-1.1-free`)
+     Pick a fast free slug (e.g. `opencode/deepseek-v4.1-flash-free`)
      in /opt/briefready/.env, then: `sudo systemctl restart briefready-backend`.
 
 4. Reverse Proxy (add safely to your existing Nginx/Caddy without overwriting):
