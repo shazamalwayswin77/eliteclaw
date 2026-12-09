@@ -3,7 +3,7 @@
 **Think before you build.** Paste a messy project request (chat message, client email, or rough founder note) and turn it into an inspected, quote-verified brief, deliverables checklist, and prioritized client questions list—without silently inventing missing requirements.
 
 - **Live Web App (GitHub Pages):** [https://shazamalwayswin77.github.io/eliteclaw/](https://shazamalwayswin77.github.io/eliteclaw/)
-- **Full-Stack VPS Mirror:** [https://obviously-simple-timeline-pills.trycloudflare.com/](https://obviously-simple-timeline-pills.trycloudflare.com/)
+- **Full-Stack VPS Mirror (Permanent):** [https://claw-vm.tail17a078.ts.net/](https://claw-vm.tail17a078.ts.net/)
 - **Source Repository:** [https://github.com/shazamalwayswin77/eliteclaw](https://github.com/shazamalwayswin77/eliteclaw)
 
 ---
@@ -74,7 +74,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
   - **Primary (`agy_cli`):** Gemini 4 Hydrogen Low (`gemini-4-hydrogen-low`) via Antigravity CLI headless pool.
   - **Automatic Fallback (`opencode`):** `opencode/hy4-flash-free` via OpenCode v2 HTTP server (`/generate` with `/prompt` + `/wait` fallback).
   - **Optional HTTP Fallbacks (`backend/llm_client.py`):** Google Gemini API, Groq (`openai/gpt-oss-120b`), and OpenRouter (`nvidia/nemotron-3.5-lightning:free`) when configured in `.env`.
-- **Infrastructure & Services:** GitHub Pages static export, Ubuntu 24.04 VPS (`systemd`), Cloudflare Tunnel (`trycloudflare.com`).
+- **Infrastructure & Services:** GitHub Pages static export, Ubuntu 24.04 VPS (`systemd`), Tailscale Funnel (`claw-vm.tail17a078.ts.net`).
 - **AI Coding Assistance Disclosure (General Rule 7):** AI coding assistants supported code generation, validator hardening, documentation, and test authoring, with all outputs tested and verified by the team.
 
 ---

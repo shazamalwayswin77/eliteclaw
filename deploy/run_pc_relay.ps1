@@ -1,5 +1,5 @@
 param(
-    [string]$Server = "https://obviously-simple-timeline-pills.trycloudflare.com",
+    [string]$Server = "https://claw-vm.tail17a078.ts.net",
     [string]$Token = $env:BRIEFREADY_BRIDGE_TOKEN,
     [int]$Timeout = 240
 )

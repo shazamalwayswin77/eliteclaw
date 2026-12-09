@@ -35,7 +35,7 @@ jobs:
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_GITHUB_PAGES: "true"
           PAGES_BASE_PATH: "/${{ github.event.repository.name }}"
-          NEXT_PUBLIC_API_ORIGIN: "${{ vars.VPS_API_ORIGIN || 'https://obviously-simple-timeline-pills.trycloudflare.com' }}"
+          NEXT_PUBLIC_API_ORIGIN: "${{ vars.VPS_API_ORIGIN || 'https://claw-vm.tail17a078.ts.net' }}"
         run: npm run build
 
       - name: Upload Pages artifact
