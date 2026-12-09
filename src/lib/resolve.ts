@@ -10,6 +10,13 @@ import {
   WorkspaceState,
 } from "./types";
 
+export const TO_BE_CONFIRMED = "To be confirmed";
+
+export function isToBeConfirmed(value: string | null | undefined): boolean {
+  const cleaned = (value ?? "").trim().toLowerCase();
+  return !cleaned || cleaned === "to be confirmed" || cleaned === "tbd";
+}
+
 export function createInitialWorkspaceState(result: AnalyzeResponse): WorkspaceState {
   const deliverablesChecked: Record<string, boolean> = {};
   for (const d of result.deliverables) {
@@ -24,7 +31,14 @@ export function createInitialWorkspaceState(result: AnalyzeResponse): WorkspaceS
     questions: result.client_questions.map((q) => ({ ...q })),
     draftBrief: {
       summary: result.draft_brief.summary,
-      target_users: result.draft_brief.target_users,
+      target_users: result.draft_brief.target_users || TO_BE_CONFIRMED,
+      deliverables_and_pages: result.draft_brief.deliverables_and_pages || TO_BE_CONFIRMED,
+      core_features: result.draft_brief.core_features || TO_BE_CONFIRMED,
+      constraints_and_exclusions:
+        result.draft_brief.constraints_and_exclusions || TO_BE_CONFIRMED,
+      timeline_deadline: result.draft_brief.timeline_deadline || TO_BE_CONFIRMED,
+      content_and_responsibilities:
+        result.draft_brief.content_and_responsibilities || TO_BE_CONFIRMED,
       confirmed_scope_bullets: [...result.draft_brief.confirmed_scope_bullets],
       open_risks_note: result.draft_brief.open_risks_note,
     },
@@ -78,6 +92,13 @@ export function applyResolution(
     ],
   };
 
+  // Auto-populate matching 'To be confirmed' brief field live when a gap resolves it
+  const haystack = `${params.area} ${params.title}`.toLowerCase();
+  const matchedKey = matchBriefFieldKey(haystack);
+  if (matchedKey && isToBeConfirmed(nextDraftBrief[matchedKey])) {
+    nextDraftBrief[matchedKey] = cleaned;
+  }
+
   return {
     ...state,
     userDecisions: nextDecisions,
@@ -86,10 +107,37 @@ export function applyResolution(
   };
 }
 
+type BriefStringKey =
+  | "target_users"
+  | "deliverables_and_pages"
+  | "core_features"
+  | "constraints_and_exclusions"
+  | "timeline_deadline"
+  | "content_and_responsibilities";
+
+const BRIEF_FIELD_KEYWORDS: [BriefStringKey, RegExp][] = [
+  ["timeline_deadline", /\b(timeline|deadline|launch|schedule|quickly|asap|date)\b/],
+  ["content_and_responsibilities", /\b(content|copy|images?|assets?|responsib|ownership|hosting)\b/],
+  ["deliverables_and_pages", /\b(pages?|deliverables?|screens?|sitemap|sections?)\b/],
+  ["target_users", /\b(target users?|audience|who uses)\b/],
+  ["constraints_and_exclusions", /\b(constraints?|budget|platform|stack|browser)\b/],
+  ["core_features", /\b(features?|functionality|workflows?|actions?|core function)\b/],
+];
+
+function matchBriefFieldKey(text: string): BriefStringKey | null {
+  for (const [key, pattern] of BRIEF_FIELD_KEYWORDS) {
+    if (pattern.test(text)) {
+      return key;
+    }
+  }
+  return null;
+}
+
 export function unlockResolution(state: WorkspaceState, id: string): WorkspaceState {
   if (!state.userDecisions[id]) return state;
 
-  const removedTitle = state.userDecisions[id].title;
+  const removed = state.userDecisions[id];
+  const removedTitle = removed.title;
   const nextDecisions = { ...state.userDecisions };
   delete nextDecisions[id];
 
@@ -113,6 +161,15 @@ export function unlockResolution(state: WorkspaceState, id: string): WorkspaceSt
       (b) => !b.startsWith(prefix)
     ),
   };
+
+  for (const [key] of BRIEF_FIELD_KEYWORDS) {
+    if (
+      nextDraftBrief[key] === removed.decisionText &&
+      isToBeConfirmed(state.baseResult.draft_brief[key])
+    ) {
+      nextDraftBrief[key] = TO_BE_CONFIRMED;
+    }
+  }
 
   return {
     ...state,

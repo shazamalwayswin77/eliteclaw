@@ -383,6 +383,7 @@ def verify_extraction(
                     area_id=item.area_id,
                     title=item.title,
                     impact=item.why_unclear,
+                    suggested_options=item.suggested_options,
                 )
             )
             continue
@@ -397,6 +398,7 @@ def verify_extraction(
                     area_id=item.area_id,
                     spans=matched,
                     downgraded_from_confirmed=False,
+                    suggested_options=item.suggested_options,
                 )
             )
         else:
@@ -410,6 +412,7 @@ def verify_extraction(
                     area_id=item.area_id,
                     spans=[],
                     downgraded_from_confirmed=False,
+                    suggested_options=item.suggested_options,
                 )
             )
 
@@ -445,6 +448,7 @@ def verify_extraction(
                 span_b=span_b,
                 resolution_question=conflict.resolution_question,
                 area_id=conflict.area_id,
+                suggested_options=conflict.suggested_options,
             )
         )
         span_records.append(

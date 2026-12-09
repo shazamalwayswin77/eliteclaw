@@ -11,6 +11,105 @@ DeliverableStatus = Literal["CONFIRMED_SCOPE", "BLOCKED"]
 QuestionPriority = Literal["P0", "P1", "P2"]
 HighlightKind = Literal["PLAIN", "CONFIRMED", "UNCLEAR", "CONFLICT"]
 
+TO_BE_CONFIRMED = "To be confirmed"
+
+_BRIEF_PLACEHOLDERS = {
+    "",
+    "tbd",
+    "to be confirmed",
+    "to be decided",
+    "unknown",
+    "unspecified",
+    "not specified",
+    "not stated",
+    "not mentioned",
+    "none",
+    "none stated",
+    "none mentioned",
+    "n/a",
+    "na",
+    "pending",
+}
+
+_VAGUE_DEADLINE_ONLY = {
+    "quickly",
+    "quick",
+    "asap",
+    "as soon as possible",
+    "fast",
+    "soon",
+    "urgent",
+    "urgently",
+    "immediately",
+}
+
+
+class DecisionOption(BaseModel):
+    """Clickable suggested option to resolve an unclear or missing item."""
+
+    label: str
+    decision: str
+    tradeoff: str = ""
+
+
+def _coerce_suggested_options(value: object) -> list[DecisionOption]:
+    """Normalize LLM-proposed option lists cleanly without fragile parse failures."""
+    if not value or not isinstance(value, list):
+        return []
+    normalized: list[DecisionOption] = []
+    for raw in value[:3]:
+        if isinstance(raw, DecisionOption):
+            label = raw.label.strip()
+            decision = raw.decision.strip()
+            tradeoff = raw.tradeoff.strip()
+        elif isinstance(raw, str):
+            text = raw.strip()
+            if not text:
+                continue
+            label = text if len(text) <= 42 else f"{text[:39].rstrip()}..."
+            decision = text
+            tradeoff = ""
+        elif isinstance(raw, dict):
+            label = str(
+                raw.get("label")
+                or raw.get("title")
+                or raw.get("option")
+                or raw.get("decision")
+                or ""
+            ).strip()
+            decision = str(
+                raw.get("decision")
+                or raw.get("text")
+                or raw.get("value")
+                or label
+            ).strip()
+            tradeoff = str(
+                raw.get("tradeoff")
+                or raw.get("rationale")
+                or raw.get("note")
+                or ""
+            ).strip()
+        else:
+            continue
+
+        if label and decision:
+            normalized.append(
+                DecisionOption(label=label, decision=decision, tradeoff=tradeoff)
+            )
+    return normalized
+
+
+def _normalize_brief_field(value: object, *, is_timeline: bool = False) -> str:
+    if value is None:
+        return TO_BE_CONFIRMED
+    text = str(value).strip()
+    lowered = text.lower().strip(".!?")
+    if lowered in _BRIEF_PLACEHOLDERS:
+        return TO_BE_CONFIRMED
+    if is_timeline and lowered in _VAGUE_DEADLINE_ONLY:
+        return TO_BE_CONFIRMED
+    return text
+
 
 class AnalyzeRequest(BaseModel):
     """Incoming raw project request pasted by the user."""
@@ -60,6 +159,12 @@ class RawUnclearItem(BaseModel):
     area: str = "Core Scope"
     area_id: str | None = None
     quotes: list[str] = Field(default_factory=list)
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("suggested_options", mode="before")
+    @classmethod
+    def coerce_options(cls, value: object) -> list[DecisionOption]:
+        return _coerce_suggested_options(value)
 
 
 class RawMissingDecision(BaseModel):
@@ -68,6 +173,12 @@ class RawMissingDecision(BaseModel):
     area_id: str | None = None
     title: str
     impact: str
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("suggested_options", mode="before")
+    @classmethod
+    def coerce_options(cls, value: object) -> list[DecisionOption]:
+        return _coerce_suggested_options(value)
 
 
 class RawConflictItem(BaseModel):
@@ -77,6 +188,12 @@ class RawConflictItem(BaseModel):
     quote_b: str
     resolution_question: str
     area_id: str | None = None
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
+
+    @field_validator("suggested_options", mode="before")
+    @classmethod
+    def coerce_options(cls, value: object) -> list[DecisionOption]:
+        return _coerce_suggested_options(value)
 
 
 class RawDeliverableItem(BaseModel):
@@ -98,9 +215,31 @@ class RawClientQuestion(BaseModel):
 
 class DraftBrief(BaseModel):
     summary: str
-    target_users: str
+    target_users: str = TO_BE_CONFIRMED
+    deliverables_and_pages: str = TO_BE_CONFIRMED
+    core_features: str = TO_BE_CONFIRMED
+    constraints_and_exclusions: str = TO_BE_CONFIRMED
+    timeline_deadline: str = TO_BE_CONFIRMED
+    content_and_responsibilities: str = TO_BE_CONFIRMED
     confirmed_scope_bullets: list[str] = Field(default_factory=list)
     open_risks_note: str = ""
+
+    @field_validator(
+        "target_users",
+        "deliverables_and_pages",
+        "core_features",
+        "constraints_and_exclusions",
+        "content_and_responsibilities",
+        mode="before",
+    )
+    @classmethod
+    def normalize_brief_strings(cls, value: object) -> str:
+        return _normalize_brief_field(value, is_timeline=False)
+
+    @field_validator("timeline_deadline", mode="before")
+    @classmethod
+    def normalize_timeline_field(cls, value: object) -> str:
+        return _normalize_brief_field(value, is_timeline=True)
 
 
 class LLMExtractionResult(BaseModel):
@@ -159,6 +298,7 @@ class UnclearItem(BaseModel):
     area_id: str | None = None
     spans: list[QuoteSpan] = Field(default_factory=list)
     downgraded_from_confirmed: bool = False
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
 
 
 class MissingDecision(BaseModel):
@@ -167,6 +307,7 @@ class MissingDecision(BaseModel):
     area_id: str | None = None
     title: str
     impact: str
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
 
 
 class ConflictItem(BaseModel):
@@ -176,6 +317,7 @@ class ConflictItem(BaseModel):
     span_b: QuoteSpan
     resolution_question: str
     area_id: str | None = None
+    suggested_options: list[DecisionOption] = Field(default_factory=list)
 
 
 class DeliverableItem(BaseModel):

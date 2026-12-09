@@ -16,6 +16,21 @@ interface IntakeViewProps {
 const MAX_CHARS = 8000;
 const MIN_CHARS = 2;
 
+const SAMPLE_REQUESTS = [
+  {
+    label: "Vague Client Request",
+    text: "Build a modern website quickly",
+  },
+  {
+    label: "Personal Chrome Extension",
+    text: "Build a Chrome extension just for me that hides YouTube Shorts and shows a daily watch counter locally in the popup.",
+  },
+  {
+    label: "Conflicting SaaS Brief",
+    text: "I want a simple SaaS study app for college students launching next month. Users can create notes, manage tasks, and share boards. It must work completely offline-only with real-time cloud sync across devices. We will provide brand colors, while you handle copy and hosting.",
+  },
+];
+
 export function IntakeView({
   initialText = "",
   isLoading,
@@ -119,12 +134,31 @@ export function IntakeView({
             className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden"
           >
             <div className="p-4 sm:p-5">
-              <label
-                htmlFor="request-input"
-                className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2"
-              >
-                Original Project Request
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <label
+                  htmlFor="request-input"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
+                >
+                  Original Project Request
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-400">Try sample:</span>
+                  {SAMPLE_REQUESTS.map((sample) => (
+                    <button
+                      key={sample.label}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setText(sample.text);
+                        if (localError) setLocalError(null);
+                      }}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#0F2132] hover:bg-white transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {sample.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <textarea
                 id="request-input"
                 rows={7}

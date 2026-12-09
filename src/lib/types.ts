@@ -33,6 +33,12 @@ export interface ConfirmedItem {
   spans: QuoteSpan[];
 }
 
+export interface DecisionOption {
+  label: string;
+  decision: string;
+  tradeoff?: string;
+}
+
 export interface UnclearItem {
   id: string;
   title: string;
@@ -41,6 +47,7 @@ export interface UnclearItem {
   area_id?: string | null;
   spans: QuoteSpan[];
   downgraded_from_confirmed: boolean;
+  suggested_options?: DecisionOption[];
 }
 
 export interface MissingDecision {
@@ -49,6 +56,7 @@ export interface MissingDecision {
   area_id?: string | null;
   title: string;
   impact: string;
+  suggested_options?: DecisionOption[];
 }
 
 export interface ConflictItem {
@@ -58,6 +66,7 @@ export interface ConflictItem {
   span_b: QuoteSpan;
   resolution_question: string;
   area_id?: string | null;
+  suggested_options?: DecisionOption[];
 }
 
 export interface DeliverableItem {
@@ -82,6 +91,11 @@ export interface ClientQuestion {
 export interface DraftBrief {
   summary: string;
   target_users: string;
+  deliverables_and_pages: string;
+  core_features: string;
+  constraints_and_exclusions: string;
+  timeline_deadline: string;
+  content_and_responsibilities: string;
   confirmed_scope_bullets: string[];
   open_risks_note: string;
 }

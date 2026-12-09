@@ -8,6 +8,7 @@ from backend.schemas import (
     DecisionArea,
     DecisionAreaStatus,
     DeliverableItem,
+    DraftBrief,
     LLMExtractionResult,
     MissingDecision,
     SpecificationCoverage,
@@ -252,6 +253,26 @@ def compute_coverage(
     )
 
 
+def _normalize_draft_brief(
+    raw: DraftBrief,
+    outcome: VerificationOutcome,
+    coverage: SpecificationCoverage,
+) -> DraftBrief:
+    """Guarantee canonical 'To be confirmed' markers and grounded scope bullets."""
+    data = raw.model_dump()
+    bullets = [b.strip() for b in raw.confirmed_scope_bullets if b and b.strip()]
+    if not bullets and outcome.confirmed_items:
+        bullets = [f"{item.title}: {item.detail}" for item in outcome.confirmed_items]
+    data["confirmed_scope_bullets"] = bullets
+    if not (raw.open_risks_note or "").strip() and coverage.open_blockers > 0:
+        data["open_risks_note"] = (
+            f"{coverage.open_blockers} open decision(s) still require confirmation before build starts."
+        )
+    if not (raw.summary or "").strip():
+        data["summary"] = "Draft brief generated strictly from verified details in the request."
+    return DraftBrief.model_validate(data)
+
+
 def build_verified_response(
     source_text: str,
     extraction: LLMExtractionResult,
@@ -271,6 +292,7 @@ def build_verified_response(
             area_id=m.area_id,
             title=m.title,
             impact=m.impact,
+            suggested_options=m.suggested_options,
         )
         for m in extraction.missing_decisions
     ]
@@ -328,6 +350,12 @@ def build_verified_response(
         checks_passed=checks_passed,
     )
 
+    normalized_brief = _normalize_draft_brief(
+        raw=extraction.draft_brief,
+        outcome=outcome,
+        coverage=coverage,
+    )
+
     return AnalyzeResponse(
         source_text=source_text,
         specification_coverage=coverage,
@@ -338,7 +366,7 @@ def build_verified_response(
         conflicts=outcome.conflicts,
         deliverables=deliverables,
         client_questions=questions,
-        draft_brief=extraction.draft_brief,
+        draft_brief=normalized_brief,
         highlight_segments=outcome.highlight_segments,
         verification_log=verification_log,
     )

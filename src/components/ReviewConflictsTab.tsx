@@ -13,6 +13,7 @@ import {
 import {
   ConfirmedItem,
   ConflictItem,
+  DecisionOption,
   MissingDecision,
   UnclearItem,
   UserDecision,
@@ -38,11 +39,13 @@ interface ReviewConflictsTabProps {
 
 function InlineResolveBox({
   itemId,
+  options,
   existingDecision,
   onLock,
   onUnlock,
 }: {
   itemId: string;
+  options?: DecisionOption[];
   existingDecision?: UserDecision;
   onLock: (decisionText: string) => void;
   onUnlock: (id: string) => void;
@@ -79,31 +82,65 @@ function InlineResolveBox({
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (draft.trim()) {
-          onLock(draft.trim());
-        }
-      }}
-      className="mt-2.5 flex flex-col sm:flex-row gap-1.5"
-    >
-      <input
-        type="text"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder="Type your decision to lock & unblock deliverables..."
-        className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-[#0F2132] placeholder:text-slate-400 focus:border-[#0F2132] focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={!draft.trim()}
-        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F2132] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#19334d] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+    <div className="mt-2.5 space-y-2">
+      {options && options.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            Quick choices (1-click lock)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {options.map((opt, idx) => (
+              <button
+                key={`${itemId}-opt-${idx}`}
+                type="button"
+                onClick={() => onLock(opt.decision)}
+                title={
+                  opt.tradeoff
+                    ? `${opt.decision} (${opt.tradeoff})`
+                    : opt.decision
+                }
+                className="text-left rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 hover:border-[#0F2132] hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="block text-[11px] font-semibold text-[#0F2132]">
+                  {opt.label}
+                </span>
+                {opt.tradeoff && (
+                  <span className="block text-[10px] text-slate-500 leading-snug mt-0.5">
+                    {opt.tradeoff}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim()) {
+            onLock(draft.trim());
+          }
+        }}
+        className="flex flex-col sm:flex-row gap-1.5"
       >
-        <Lock className="h-3 w-3" />
-        Resolve &amp; Lock
-      </button>
-    </form>
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Or type a custom decision to lock & unblock deliverables..."
+          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-[#0F2132] placeholder:text-slate-400 focus:border-[#0F2132] focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={!draft.trim()}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F2132] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#19334d] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+        >
+          <Lock className="h-3 w-3" />
+          Resolve &amp; Lock
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -152,7 +189,7 @@ export function ReviewConflictsTab({
                   <div className="mt-1.5 grid sm:grid-cols-2 gap-2">
                     <div className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs">
                       <span className="text-[10px] font-bold uppercase text-red-600">
-                        Quote A [{cf.span_a.start}:{cf.span_a.end}]
+                        Quote A
                       </span>
                       <p className="text-[#0F2132] mt-0.5">
                         &ldquo;{cf.span_a.quote}&rdquo;
@@ -160,7 +197,7 @@ export function ReviewConflictsTab({
                     </div>
                     <div className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs">
                       <span className="text-[10px] font-bold uppercase text-red-600">
-                        Quote B [{cf.span_b.start}:{cf.span_b.end}]
+                        Quote B
                       </span>
                       <p className="text-[#0F2132] mt-0.5">
                         &ldquo;{cf.span_b.quote}&rdquo;
@@ -173,6 +210,7 @@ export function ReviewConflictsTab({
                   </p>
                   <InlineResolveBox
                     itemId={cf.id}
+                    options={cf.suggested_options}
                     existingDecision={resolved}
                     onLock={(decisionText) =>
                       onResolve({
@@ -242,9 +280,6 @@ export function ReviewConflictsTab({
                         >
                           <Quote className="h-2.5 w-2.5 shrink-0" />
                           <span>&ldquo;{sp.quote}&rdquo;</span>
-                          <span className="font-mono-code text-[10px] text-emerald-700/70">
-                            [{sp.start}:{sp.end}]
-                          </span>
                         </span>
                       ))}
                     </div>
@@ -320,6 +355,7 @@ export function ReviewConflictsTab({
 
                   <InlineResolveBox
                     itemId={item.id}
+                    options={item.suggested_options}
                     existingDecision={resolved}
                     onLock={(decisionText) =>
                       onResolve({
@@ -385,6 +421,7 @@ export function ReviewConflictsTab({
 
                   <InlineResolveBox
                     itemId={item.id}
+                    options={item.suggested_options}
                     existingDecision={resolved}
                     onLock={(decisionText) =>
                       onResolve({

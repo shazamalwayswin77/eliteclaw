@@ -18,8 +18,9 @@ next-env.d.ts
 .env.local
 .env.*.local
 
-# Docs & Non-code Assets
+# Docs & Non-code Assets (keep README.md tracked for submission docs)
 *.md
+!README.md
 *.pdf
 
 # OS / IDE / Deploy caches
