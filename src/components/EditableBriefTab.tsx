@@ -7,6 +7,7 @@ import { DraftBrief } from "@/lib/types";
 
 interface EditableBriefTabProps {
   draftBrief: DraftBrief;
+  baseBrief?: DraftBrief;
   onUpdateBrief: (patch: Partial<DraftBrief>) => void;
   onReset: () => void;
 }
@@ -58,15 +59,28 @@ const STRUCTURED_FIELDS: {
 
 export function EditableBriefTab({
   draftBrief,
+  baseBrief,
   onUpdateBrief,
   onReset,
 }: EditableBriefTabProps) {
   const [newBullet, setNewBullet] = useState("");
+  const base = baseBrief ?? draftBrief;
 
-  const tbcCount = STRUCTURED_FIELDS.filter((f) =>
-    isToBeConfirmed(draftBrief[f.key])
-  ).length;
-  const confirmedFieldCount = STRUCTURED_FIELDS.length - tbcCount;
+  let verifiedFieldCount = 0;
+  let userDecidedFieldCount = 0;
+  let tbcCount = 0;
+
+  for (const field of STRUCTURED_FIELDS) {
+    const curTbc = isToBeConfirmed(draftBrief[field.key]);
+    const baseTbc = isToBeConfirmed(base[field.key]);
+    if (curTbc) {
+      tbcCount += 1;
+    } else if (!baseTbc) {
+      verifiedFieldCount += 1;
+    } else {
+      userDecidedFieldCount += 1;
+    }
+  }
 
   function updateBullet(idx: number, val: string) {
     const next = [...draftBrief.confirmed_scope_bullets];
@@ -101,9 +115,14 @@ export function EditableBriefTab({
           <span className="font-semibold text-[#0F2132]">
             Editable Project Brief
           </span>
-          <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">
-            {confirmedFieldCount}/{STRUCTURED_FIELDS.length} fields confirmed
+          <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+            {verifiedFieldCount} Verified
           </span>
+          {userDecidedFieldCount > 0 && (
+            <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
+              {userDecidedFieldCount} User-Decided
+            </span>
+          )}
           {tbcCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
               <AlertCircle className="h-3 w-3" />
@@ -123,10 +142,14 @@ export function EditableBriefTab({
 
       <div className="space-y-3">
         <div>
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+          <label
+            htmlFor="brief-summary"
+            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+          >
             Project Summary
           </label>
           <textarea
+            id="brief-summary"
             rows={3}
             value={draftBrief.summary}
             onChange={(e) => onUpdateBrief({ summary: e.target.value })}
@@ -138,28 +161,44 @@ export function EditableBriefTab({
           {STRUCTURED_FIELDS.map((field) => {
             const val = draftBrief[field.key] ?? "";
             const isTbc = isToBeConfirmed(val);
+            const isUserDecided = !isTbc && isToBeConfirmed(base[field.key]);
+            const inputId = `brief-${field.key}`;
             return (
               <div key={field.key}>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <label
+                    htmlFor={inputId}
+                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  >
                     {field.label}
                   </label>
-                  {isTbc && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                  {isTbc ? (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
                       To be confirmed
+                    </span>
+                  ) : isUserDecided ? (
+                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-900">
+                      User-Decided
+                    </span>
+                  ) : (
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-900">
+                      Verified
                     </span>
                   )}
                 </div>
-                <input
-                  type="text"
+                <textarea
+                  id={inputId}
+                  rows={2}
                   value={val}
                   placeholder={field.placeholder}
                   onChange={(e) =>
                     onUpdateBrief({ [field.key]: e.target.value })
                   }
-                  className={`w-full rounded-lg border px-3 py-2 text-xs sm:text-sm focus:border-[#0F2132] focus:outline-none ${
+                  className={`w-full resize-y rounded-lg border px-3 py-2 text-xs sm:text-sm focus:border-[#0F2132] focus:outline-none ${
                     isTbc
                       ? "border-amber-300 bg-amber-50/40 text-amber-950 font-medium"
+                      : isUserDecided
+                      ? "border-indigo-300 bg-indigo-50/30 text-indigo-950 font-medium"
                       : "border-slate-200 bg-white text-[#0F2132]"
                   }`}
                 />
@@ -169,7 +208,10 @@ export function EditableBriefTab({
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+          <label
+            htmlFor="brief-new-bullet"
+            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
+          >
             Confirmed Scope &amp; Locked Decisions
           </label>
           <div className="space-y-1.5">
@@ -180,6 +222,7 @@ export function EditableBriefTab({
                   <input
                     type="text"
                     value={bullet}
+                    aria-label={`Confirmed scope bullet ${idx + 1}`}
                     onChange={(e) => updateBullet(idx, e.target.value)}
                     className={`flex-1 rounded-lg border px-3 py-1.5 text-xs sm:text-sm focus:border-[#0F2132] focus:outline-none ${
                       isUserDecided
@@ -202,6 +245,7 @@ export function EditableBriefTab({
 
           <form onSubmit={addBullet} className="mt-2 flex gap-2">
             <input
+              id="brief-new-bullet"
               type="text"
               value={newBullet}
               onChange={(e) => setNewBullet(e.target.value)}
@@ -220,10 +264,14 @@ export function EditableBriefTab({
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+          <label
+            htmlFor="brief-open-risks"
+            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+          >
             Open Risks &amp; Assumptions Note
           </label>
           <textarea
+            id="brief-open-risks"
             rows={2}
             value={draftBrief.open_risks_note}
             onChange={(e) =>

@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 
 from backend.schemas import (
+    TO_BE_CONFIRMED,
     AnalyzeResponse,
     BriefFieldKey,
     ClientQuestion,
+    ConfirmedItem,
     DecisionArea,
     DecisionAreaStatus,
     DeliverableItem,
@@ -312,13 +314,133 @@ def _infer_brief_field(*parts: str | None) -> BriefFieldKey | None:
     return None
 
 
+_WORD_NUMBERS = {
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+}
+
+_BRIEF_STOPWORDS = {
+    "the", "a", "an", "to", "for", "of", "with", "and", "or", "in", "on", "by", "as", "at",
+    "is", "are", "was", "were", "be", "will", "must", "can", "only", "all", "no", "not",
+    "none", "per", "confirmed", "use", "used", "using", "user", "users", "client", "owner",
+    "providers", "provides", "supplied", "supplies", "launch", "launching", "single", "strictly",
+    "built", "build", "based", "there", "that", "this", "from", "into", "still", "needs",
+}
+
+_ARTIFACT_GENERIC_NOUNS = {
+    "website", "site", "app", "application", "extension", "game", "tool", "platform",
+    "portal", "project", "product", "system", "software", "tracker", "service",
+}
+
+_TIMELINE_CONCRETE_RE = re.compile(
+    r"(?:\b\d+\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|week|weeks|month|months|quarter|year|years|day|days|q[1-4])\b)"
+)
+
+_GROUNDABLE_BRIEF_FIELDS: tuple[BriefFieldKey, ...] = (
+    "target_users",
+    "deliverables_and_pages",
+    "core_features",
+    "constraints_and_exclusions",
+    "timeline_deadline",
+    "content_and_responsibilities",
+)
+
+
+def _extract_tokens(text: str) -> set[str]:
+    tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
+    expanded = set(tokens)
+    for tok in tokens:
+        if len(tok) > 3 and tok.endswith("s"):
+            expanded.add(tok[:-1])
+        if len(tok) > 4 and tok.endswith("ing"):
+            expanded.add(tok[:-3])
+    if "me" in tokens or "myself" in tokens:
+        expanded.update({"personal", "individual", "single"})
+    return expanded
+
+
+def _extract_numbers(text: str) -> set[str]:
+    nums = set(re.findall(r"\b\d+\b", text.lower()))
+    for word, digit in _WORD_NUMBERS.items():
+        if re.search(rf"\b{word}\b", text.lower()):
+            nums.add(digit)
+    return nums
+
+
+def _is_brief_field_grounded(
+    field_key: BriefFieldKey,
+    field_value: str,
+    source_text: str,
+    confirmed_items: list[ConfirmedItem],
+) -> bool:
+    """Verify non-'To be confirmed' brief fields trace back to verified facts/source."""
+    corpus_parts = [source_text]
+    for item in confirmed_items:
+        corpus_parts.extend(span.quote for span in item.spans)
+        corpus_parts.append(item.title)
+        corpus_parts.append(item.detail)
+    corpus_text = " ".join(corpus_parts)
+
+    corpus_numbers = _extract_numbers(corpus_text)
+    val_numbers = _extract_numbers(field_value)
+    if val_numbers - corpus_numbers:
+        return False
+
+    if field_key == "timeline_deadline":
+        if not _TIMELINE_CONCRETE_RE.search(field_value.lower()):
+            return False
+        if not _TIMELINE_CONCRETE_RE.search(corpus_text.lower()):
+            return False
+
+    corpus_tokens = _extract_tokens(corpus_text)
+    val_tokens = {
+        tok for tok in _extract_tokens(field_value) if tok not in _BRIEF_STOPWORDS
+    }
+    if not val_tokens:
+        return False
+
+    non_artifact = val_tokens - _ARTIFACT_GENERIC_NOUNS
+    if non_artifact:
+        return bool(non_artifact & corpus_tokens)
+    return bool(val_tokens & corpus_tokens)
+
+
 def _normalize_draft_brief(
     raw: DraftBrief,
+    source_text: str,
     outcome: VerificationOutcome,
     coverage: SpecificationCoverage,
-) -> DraftBrief:
-    """Guarantee canonical 'To be confirmed' markers and grounded scope bullets."""
+) -> tuple[DraftBrief, list[str]]:
+    """Guarantee canonical 'To be confirmed' markers and source-grounded brief fields."""
     data = raw.model_dump()
+    ungrounded_fields: list[str] = []
+
+    for field_key in _GROUNDABLE_BRIEF_FIELDS:
+        candidate = str(data.get(field_key) or "").strip()
+        validated = DraftBrief.model_validate({**data, "summary": raw.summary or "Draft"})
+        normalized_val = getattr(validated, field_key)
+        if normalized_val == TO_BE_CONFIRMED:
+            data[field_key] = TO_BE_CONFIRMED
+            continue
+        if not _is_brief_field_grounded(
+            field_key=field_key,
+            field_value=normalized_val,
+            source_text=source_text,
+            confirmed_items=outcome.confirmed_items,
+        ):
+            data[field_key] = TO_BE_CONFIRMED
+            ungrounded_fields.append(field_key)
+        else:
+            data[field_key] = candidate
+
     bullets = [b.strip() for b in raw.confirmed_scope_bullets if b and b.strip()]
     if not bullets and outcome.confirmed_items:
         bullets = [f"{item.title}: {item.detail}" for item in outcome.confirmed_items]
@@ -329,7 +451,7 @@ def _normalize_draft_brief(
         )
     if not (raw.summary or "").strip():
         data["summary"] = "Draft brief generated strictly from verified details in the request."
-    return DraftBrief.model_validate(data)
+    return DraftBrief.model_validate(data), ungrounded_fields
 
 
 def build_verified_response(
@@ -393,6 +515,13 @@ def build_verified_response(
         missing_decisions=missing_decisions,
     )
 
+    normalized_brief, ungrounded_fields = _normalize_draft_brief(
+        raw=extraction.draft_brief,
+        source_text=source_text,
+        outcome=outcome,
+        coverage=coverage,
+    )
+
     checks_passed = [
         "Pydantic structured output schema validated",
         "Deterministic verbatim span check executed",
@@ -406,6 +535,12 @@ def build_verified_response(
         )
     if outcome.downgraded_items_count == 0 and not outcome.rejected_quotes:
         checks_passed.append("100% of proposed quotes matched verbatim in source")
+    if ungrounded_fields:
+        checks_passed.append(
+            f"Reset {len(ungrounded_fields)} ungrounded draft brief field(s) to To be confirmed"
+        )
+    else:
+        checks_passed.append("All draft brief fields grounded against verified evidence")
 
     verification_log = VerificationLog(
         provider=provider,
@@ -418,13 +553,8 @@ def build_verified_response(
         rejected_quotes=outcome.rejected_quotes,
         downgraded_items_count=outcome.downgraded_items_count,
         dropped_conflicts_count=outcome.dropped_conflicts_count,
+        ungrounded_brief_fields=ungrounded_fields,
         checks_passed=checks_passed,
-    )
-
-    normalized_brief = _normalize_draft_brief(
-        raw=extraction.draft_brief,
-        outcome=outcome,
-        coverage=coverage,
     )
 
     return AnalyzeResponse(

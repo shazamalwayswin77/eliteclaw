@@ -2,7 +2,17 @@
 
 from fastapi.testclient import TestClient
 
-from api.index import app
+import pytest
+from fastapi.testclient import TestClient
+
+from api.index import app, reset_rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def _clear_rate_limiter():
+    reset_rate_limiter()
+    yield
+    reset_rate_limiter()
 from backend.llm_client import ExtractionMeta, LLMConfigError, LLMProviderError
 from backend.schemas import (
     DraftBrief,
@@ -144,3 +154,38 @@ def test_cors_allows_github_pages_origin() -> None:
         resp.headers.get("access-control-allow-origin")
         == "https://shazamalwayswin77.github.io"
     )
+
+
+def test_offline_rule_based_scan_never_fabricates_scope() -> None:
+    src = "Build a modern website quickly"
+    resp = client.post("/api/analyze/offline", json={"request_text": src})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verification_log"]["provider"] == "deterministic_offline"
+    assert body["verification_log"]["used_fallback"] is True
+    assert body["draft_brief"]["timeline_deadline"] == "To be confirmed"
+    assert body["draft_brief"]["deliverables_and_pages"] == "To be confirmed"
+    quotes = [u["spans"][0]["quote"] for u in body["unclear_items"] if u["spans"]]
+    assert "modern" in quotes
+    assert "quickly" in quotes
+    assert len(body["deliverables"]) == 3
+
+
+def test_per_ip_rate_limit_returns_429(monkeypatch) -> None:
+    monkeypatch.setenv("ANALYZE_RATE_LIMIT_PER_MIN", "2")
+    headers = {"X-Forwarded-For": "203.0.113.55"}
+    for _ in range(2):
+        ok = client.post(
+            "/api/analyze/offline",
+            json={"request_text": "Build a modern website quickly"},
+            headers=headers,
+        )
+        assert ok.status_code == 200
+
+    blocked = client.post(
+        "/api/analyze/offline",
+        json={"request_text": "Build a modern website quickly"},
+        headers=headers,
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after") == "60"

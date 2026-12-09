@@ -101,8 +101,19 @@ export function VerificationLog({ log }: VerificationLogProps) {
             </div>
           )}
 
+          {(log.ungrounded_brief_fields?.length ?? 0) > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
+              <p className="text-[11px] font-semibold text-amber-900 mb-1">
+                Ungrounded Brief Fields Reset to &ldquo;To be confirmed&rdquo;
+              </p>
+              <p className="font-mono-code text-[11px] text-amber-800 break-words">
+                {log.ungrounded_brief_fields?.join(", ")}
+              </p>
+            </div>
+          )}
+
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
               Deterministic Checks
             </p>
             <ul className="space-y-1 text-[11px] text-slate-600">

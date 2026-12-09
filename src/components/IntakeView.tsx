@@ -1,17 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 
 interface IntakeViewProps {
   initialText?: string;
   isLoading: boolean;
+  isOfflineLoading?: boolean;
   errorMessage: string | null;
   onSubmit: (requestText: string) => void;
+  onRunOfflineScan?: (requestText: string) => void;
 }
 
 const MAX_CHARS = 8000;
 const MIN_CHARS = 2;
+
+const LOADING_STEPS = [
+  "1/3 · Sending request...",
+  "2/3 · Extracting claims & options...",
+  "3/3 · Verifying quotes & coverage...",
+];
 
 const SAMPLE_REQUESTS = [
   {
@@ -31,26 +39,51 @@ const SAMPLE_REQUESTS = [
 export function IntakeView({
   initialText = "",
   isLoading,
+  isOfflineLoading = false,
   errorMessage,
   onSubmit,
+  onRunOfflineScan,
 }: IntakeViewProps) {
   const [text, setText] = useState(initialText);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [loadingStepIndex, setLoadingStepIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingStepIndex(0);
+      return;
+    }
+    setLoadingStepIndex(0);
+    const t1 = setTimeout(() => setLoadingStepIndex(1), 2200);
+    const t2 = setTimeout(() => setLoadingStepIndex(2), 6200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isLoading]);
 
   const trimmedLen = text.trim().length;
+  const busy = isLoading || isOfflineLoading;
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function validateText(): string | null {
     if (trimmedLen < MIN_CHARS) {
       setLocalError("Please enter a project request to analyze.");
-      return;
+      return null;
     }
     if (trimmedLen > MAX_CHARS) {
       setLocalError(`Request must be ${MAX_CHARS.toLocaleString()} characters or fewer.`);
-      return;
+      return null;
     }
     setLocalError(null);
-    onSubmit(text.trim());
+    return text.trim();
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = validateText();
+    if (cleaned) {
+      onSubmit(cleaned);
+    }
   }
 
   return (
@@ -109,7 +142,7 @@ export function IntakeView({
                     <button
                       key={sample.label}
                       type="button"
-                      disabled={isLoading}
+                      disabled={busy}
                       onClick={() => {
                         setText(sample.text);
                         if (localError) setLocalError(null);
@@ -125,7 +158,7 @@ export function IntakeView({
                 id="request-input"
                 rows={7}
                 value={text}
-                disabled={isLoading}
+                disabled={busy}
                 onChange={(e) => {
                   setText(e.target.value);
                   if (localError) setLocalError(null);
@@ -133,9 +166,9 @@ export function IntakeView({
                 placeholder="Paste a rough project request, founder note, or client message here (e.g., who it is for, core features, platforms, constraints, and goals)..."
                 className="w-full resize-y rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm sm:text-[15px] leading-relaxed text-[#0F2132] placeholder:text-slate-400 focus:border-[#0F2132] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F2132]/10 disabled:opacity-60"
               />
-              <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                 <span>
-                  Every extracted quote is checked verbatim against this text.
+                  Every extracted quote is checked verbatim against this text. Don&apos;t paste secrets or passwords—requests stay transient and unsaved.
                 </span>
                 <span className={trimmedLen > MAX_CHARS ? "text-red-600 font-medium" : ""}>
                   {trimmedLen.toLocaleString()} / {MAX_CHARS.toLocaleString()}
@@ -146,9 +179,28 @@ export function IntakeView({
             {(localError || errorMessage) && (
               <div className="mx-4 sm:mx-5 mb-4 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm text-red-800">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
-                <div>
+                <div className="flex-1">
                   <p className="font-medium">Could not complete review</p>
                   <p className="text-red-700 mt-0.5">{localError || errorMessage}</p>
+                  {errorMessage && !localError && onRunOfflineScan && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          const cleaned = validateText();
+                          if (cleaned) onRunOfflineScan(cleaned);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F2132] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isOfflineLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Run Rule-Based Scan (AI Offline)
+                      </button>
+                      <span className="text-[11px] text-red-700">
+                        Only checks explicit phrasing &amp; keywords—nothing is fabricated.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -168,13 +220,18 @@ export function IntakeView({
 
               <button
                 type="submit"
-                disabled={isLoading || trimmedLen === 0}
+                disabled={busy || trimmedLen === 0}
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F2132] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#19334d] focus:outline-none focus:ring-2 focus:ring-[#0F2132]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {isLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Verifying quotes &amp; decision areas...
+                    {LOADING_STEPS[loadingStepIndex]}
+                  </>
+                ) : isOfflineLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Running offline rule scan...
                   </>
                 ) : (
                   <>

@@ -375,6 +375,7 @@ export function ReviewWorkspace({
               {activeTab === "brief" && (
                 <EditableBriefTab
                   draftBrief={workspace.draftBrief}
+                  baseBrief={workspace.baseResult.draft_brief}
                   onUpdateBrief={handleUpdateBrief}
                   onReset={handleResetAll}
                 />

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 
 DecisionAreaStatus = Literal["COVERED", "UNCLEAR", "MISSING"]
-DeliverableStatus = Literal["CONFIRMED_SCOPE", "BLOCKED"]
+DeliverableStatus = Literal["CONFIRMED_SCOPE", "USER_DECIDED", "BLOCKED"]
 QuestionPriority = Literal["P0", "P1", "P2"]
 HighlightKind = Literal["PLAIN", "CONFIRMED", "UNCLEAR", "CONFLICT"]
 BriefFieldKey = Literal[
@@ -402,6 +402,7 @@ class VerificationLog(BaseModel):
     rejected_quotes: list[str] = Field(default_factory=list)
     downgraded_items_count: int = 0
     dropped_conflicts_count: int = 0
+    ungrounded_brief_fields: list[str] = Field(default_factory=list)
     checks_passed: list[str] = Field(default_factory=list)
 
 

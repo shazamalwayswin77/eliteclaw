@@ -24,10 +24,13 @@ export function DeliverablesTab({
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
 
-  const confirmedCount = deliverables.filter(
+  const verifiedCount = deliverables.filter(
     (d) => d.status === "CONFIRMED_SCOPE"
   ).length;
-  const blockedCount = deliverables.length - confirmedCount;
+  const userDecidedCount = deliverables.filter(
+    (d) => d.status === "USER_DECIDED"
+  ).length;
+  const blockedCount = deliverables.length - verifiedCount - userDecidedCount;
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -46,12 +49,17 @@ export function DeliverablesTab({
         <span className="font-semibold text-[#0F2132]">
           {deliverables.length} Deliverables Listed
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-            {confirmedCount} Ready / Confirmed
+            {verifiedCount} Verified Scope
           </span>
+          {userDecidedCount > 0 && (
+            <span className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
+              {userDecidedCount} User-Decided
+            </span>
+          )}
           <span className="rounded bg-red-50 border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-800">
-            {blockedCount} Blocked on Decisions
+            {blockedCount} Blocked
           </span>
         </div>
       </div>
@@ -60,7 +68,8 @@ export function DeliverablesTab({
         {deliverables.map((item) => {
           const isChecked = Boolean(checkedMap[item.id]);
           const isBlocked = item.status === "BLOCKED";
-          const wasUnblocked = Boolean(item.unblocked_by_decision);
+          const isUserDecided =
+            item.status === "USER_DECIDED" || Boolean(item.unblocked_by_decision);
 
           return (
             <div
@@ -68,7 +77,7 @@ export function DeliverablesTab({
               className={`rounded-xl border p-3.5 transition-colors ${
                 isBlocked
                   ? "border-red-200 bg-red-50/30"
-                  : wasUnblocked
+                  : isUserDecided
                   ? "border-indigo-200 bg-indigo-50/25"
                   : "border-slate-200 bg-white"
               }`}
@@ -90,17 +99,17 @@ export function DeliverablesTab({
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     {isBlocked ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      <span className="inline-flex items-center gap-1 rounded bg-red-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
                         Blocked — Needs {item.blocked_by_label || "Client Decision"}
                       </span>
-                    ) : wasUnblocked ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    ) : isUserDecided ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
                         <Lock className="h-2.5 w-2.5" />
-                        Confirmed · Unblocked by Decision
+                        User-Decided · Unblocked
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                        Confirmed Scope
+                      <span className="inline-flex items-center rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                        Verified Scope
                       </span>
                     )}
                   </div>
@@ -108,6 +117,7 @@ export function DeliverablesTab({
                   <input
                     type="text"
                     value={item.title}
+                    aria-label={`Deliverable title: ${item.title}`}
                     onChange={(e) =>
                       onUpdateDeliverable(item.id, { title: e.target.value })
                     }
@@ -118,6 +128,7 @@ export function DeliverablesTab({
                   <input
                     type="text"
                     value={item.description}
+                    aria-label={`Deliverable description: ${item.title}`}
                     onChange={(e) =>
                       onUpdateDeliverable(item.id, { description: e.target.value })
                     }
@@ -156,6 +167,7 @@ export function DeliverablesTab({
           <input
             type="text"
             value={newTitle}
+            aria-label="New deliverable title"
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Deliverable title..."
             className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#0F2132] focus:border-[#0F2132] focus:outline-none"
@@ -163,6 +175,7 @@ export function DeliverablesTab({
           <input
             type="text"
             value={newDesc}
+            aria-label="New deliverable scope detail"
             onChange={(e) => setNewDesc(e.target.value)}
             placeholder="Short scope detail (optional)"
             className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#0F2132] focus:border-[#0F2132] focus:outline-none"

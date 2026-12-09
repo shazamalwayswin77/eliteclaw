@@ -10,6 +10,7 @@ export default function HomePage() {
   const [lastRequest, setLastRequest] = useState("");
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOfflineLoading, setIsOfflineLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [apiOrigin, setApiOrigin] = useState("");
 
@@ -17,13 +18,17 @@ export default function HomePage() {
     setApiOrigin(resolveApiOrigin());
   }, []);
 
-  async function handleAnalyze(requestText: string) {
+  async function runAnalyzeEndpoint(path: string, requestText: string, offline: boolean) {
     setLastRequest(requestText);
-    setIsLoading(true);
+    if (offline) {
+      setIsOfflineLoading(true);
+    } else {
+      setIsLoading(true);
+    }
     setErrorMessage(null);
 
     try {
-      const resp = await fetch(buildApiUrl("/api/analyze", apiOrigin), {
+      const resp = await fetch(buildApiUrl(path, apiOrigin), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ request_text: requestText }),
@@ -43,10 +48,11 @@ export default function HomePage() {
       setResult(body as AnalyzeResponse);
     } catch {
       setErrorMessage(
-        "Network error reaching the verification backend. Please retry."
+        "Network error reaching the verification backend. Please retry or run a rule-based scan."
       );
     } finally {
       setIsLoading(false);
+      setIsOfflineLoading(false);
     }
   }
 
@@ -66,8 +72,10 @@ export default function HomePage() {
     <IntakeView
       initialText={lastRequest}
       isLoading={isLoading}
+      isOfflineLoading={isOfflineLoading}
       errorMessage={errorMessage}
-      onSubmit={handleAnalyze}
+      onSubmit={(text) => runAnalyzeEndpoint("/api/analyze", text, false)}
+      onRunOfflineScan={(text) => runAnalyzeEndpoint("/api/analyze/offline", text, true)}
     />
   );
 }

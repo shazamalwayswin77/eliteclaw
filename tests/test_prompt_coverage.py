@@ -505,3 +505,72 @@ def test_short_game_and_bakery_contradiction_archetypes() -> None:
     )
     assert len(bakery_resp.conflicts) == 1
     assert bakery_resp.conflicts[0].brief_field == "constraints_and_exclusions"
+
+
+def test_auditor_resets_ungrounded_hallucinated_draft_brief_fields() -> None:
+    src = "Build a modern website quickly"
+    extraction = LLMExtractionResult(
+        decision_areas=[
+            RawDecisionArea(id="a1", name="Scope", status="MISSING", summary="Missing details.")
+        ],
+        confirmed_items=[
+            RawConfirmedItem(
+                id="c1",
+                title="Website requested",
+                detail="User requested a website.",
+                area="Scope",
+                area_id="a1",
+                quotes=["website"],
+            )
+        ],
+        unclear_items=[
+            RawUnclearItem(
+                id="u1",
+                title="Subjective 'modern' expectation",
+                why_unclear="No design spec.",
+                area="Scope",
+                area_id="a1",
+                quotes=["modern"],
+            )
+        ],
+        missing_decisions=[],
+        conflicts=[],
+        deliverables=[],
+        client_questions=[],
+        draft_brief=DraftBrief(
+            summary="Build a modern website quickly.",
+            target_users="Small business marketing teams",
+            deliverables_and_pages="5 pages (Home, About, Contact)",
+            core_features="User login, blog CMS, and Stripe checkout",
+            constraints_and_exclusions="Must run on AWS Kubernetes",
+            timeline_deadline="Launch within 2 weeks",
+            content_and_responsibilities="Client supplies photography and SEO copy",
+        ),
+    )
+
+    resp = build_verified_response(
+        source_text=src,
+        extraction=extraction,
+        outcome=verify_extraction(src, extraction),
+        provider="agy_cli",
+        model="gemini-4-hydrogen-low",
+        latency_ms=300,
+        used_fallback=False,
+        repair_attempted=False,
+    )
+
+    assert resp.draft_brief.target_users == TO_BE_CONFIRMED
+    assert resp.draft_brief.deliverables_and_pages == TO_BE_CONFIRMED
+    assert resp.draft_brief.core_features == TO_BE_CONFIRMED
+    assert resp.draft_brief.constraints_and_exclusions == TO_BE_CONFIRMED
+    assert resp.draft_brief.timeline_deadline == TO_BE_CONFIRMED
+    assert resp.draft_brief.content_and_responsibilities == TO_BE_CONFIRMED
+    assert set(resp.verification_log.ungrounded_brief_fields) == {
+        "target_users",
+        "deliverables_and_pages",
+        "core_features",
+        "constraints_and_exclusions",
+        "timeline_deadline",
+        "content_and_responsibilities",
+    }
+    assert any("ungrounded draft brief field" in msg for msg in resp.verification_log.checks_passed)

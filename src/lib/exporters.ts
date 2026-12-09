@@ -121,7 +121,9 @@ export function formatFullBriefMarkdown(state: WorkspaceState): string {
   for (const d of deliverables) {
     const check = deliverablesChecked[d.id] ? "x" : " ";
     const tag =
-      d.status === "CONFIRMED_SCOPE"
+      d.status === "USER_DECIDED"
+        ? `User-Decided (${d.unblocked_by_decision || "Locked"})`
+        : d.status === "CONFIRMED_SCOPE"
         ? d.unblocked_by_decision
           ? `Confirmed Scope (Unblocked: ${d.unblocked_by_decision})`
           : "Confirmed Scope"
@@ -220,7 +222,9 @@ export function formatDevSpecMarkdown(state: WorkspaceState): string {
   lines.push("", "## 5. Deliverables");
   for (const d of deliverables) {
     const stateLabel =
-      d.status === "CONFIRMED_SCOPE"
+      d.status === "USER_DECIDED"
+        ? `User-Decided (${d.unblocked_by_decision || "Locked"})`
+        : d.status === "CONFIRMED_SCOPE"
         ? d.unblocked_by_decision
           ? "CONFIRMED (UNBLOCKED)"
           : "CONFIRMED"

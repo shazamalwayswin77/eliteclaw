@@ -1,5 +1,5 @@
 export type DecisionAreaStatus = "COVERED" | "UNCLEAR" | "MISSING";
-export type DeliverableStatus = "CONFIRMED_SCOPE" | "BLOCKED";
+export type DeliverableStatus = "CONFIRMED_SCOPE" | "USER_DECIDED" | "BLOCKED";
 export type QuestionPriority = "P0" | "P1" | "P2";
 export type HighlightKind = "PLAIN" | "CONFIRMED" | "UNCLEAR" | "CONFLICT";
 
@@ -128,6 +128,7 @@ export interface VerificationLog {
   rejected_quotes: string[];
   downgraded_items_count: number;
   dropped_conflicts_count: number;
+  ungrounded_brief_fields?: string[];
   checks_passed: string[];
 }
 

@@ -74,7 +74,7 @@ export function applyResolution(
     if (d.blocked_by_id === params.id) {
       return {
         ...d,
-        status: "CONFIRMED_SCOPE",
+        status: "USER_DECIDED",
         unblocked_by_decision: cleaned,
       };
     }
