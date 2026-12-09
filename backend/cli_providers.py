@@ -88,6 +88,20 @@ def get_cli_timeout_seconds() -> float:
         return 35.0
 
 
+def use_agy_json_schema() -> bool:
+    """Whether to pass `--json-schema` to `agy` (disable for 2x+ faster single-turn JSON)."""
+    raw = os.getenv("AGY_USE_JSON_SCHEMA", "true").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _get_agy_max_turns(default_max: int = 30) -> int:
+    raw = os.getenv("AGY_POOL_MAX_TURNS", str(default_max)).strip()
+    try:
+        return max(5, min(int(raw), 100))
+    except ValueError:
+        return default_max
+
+
 def _ensure_sandbox_and_schema() -> Path:
     """Create an empty sandbox directory and sync LLMExtractionResult JSON schema."""
     _SANDBOX_ROOT.mkdir(parents=True, exist_ok=True)
@@ -225,10 +239,10 @@ class AgyStreamPool:
             "stream-json",
             "--output-format",
             "stream-json",
-            "--json-schema",
-            str(schema_path),
             "--disable-slash-commands",
         ]
+        if use_agy_json_schema():
+            cmd.extend(["--json-schema", str(schema_path)])
         if model and model != "default":
             cmd.extend(["--model", model])
         if effort:
@@ -256,48 +270,55 @@ class AgyStreamPool:
     ) -> str:
         schema_path = _ensure_sandbox_and_schema()
         lock = self._ensure_lock()
+        max_turns = self._max_turns if self._max_turns != 30 else _get_agy_max_turns(30)
 
         async with lock:
             if (
                 self._worker is None
                 or self._worker.proc.returncode is not None
-                or self._worker.turns_used >= self._max_turns
+                or self._worker.turns_used >= max_turns
             ):
                 await self._close_worker()
                 self._worker = await self._spawn_worker(model, effort, schema_path)
 
-            worker = self._worker
-            assert worker.proc.stdin is not None and worker.proc.stdout is not None
+            return await self._send_turn_locked(self._worker, prompt_text, timeout_seconds)
 
-            msg = {"event": "user", "message": {"content": prompt_text}}
-            try:
-                worker.proc.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
-                await worker.proc.stdin.drain()
+    async def _send_turn_locked(
+        self,
+        worker: _WarmAgyWorker,
+        prompt_text: str,
+        timeout_seconds: float,
+    ) -> str:
+        assert worker.proc.stdin is not None and worker.proc.stdout is not None
+        msg = {"event": "user", "message": {"content": prompt_text}}
+        try:
+            worker.proc.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
+            await worker.proc.stdin.drain()
 
-                while True:
-                    raw_line = await asyncio.wait_for(
-                        worker.proc.stdout.readline(),
-                        timeout=timeout_seconds,
-                    )
-                    if not raw_line:
-                        raise CLIProviderError("agy stream-json closed stdout unexpectedly.")
-                    line = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line:
-                        continue
-                    try:
-                        event = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if event.get("event") == "result":
-                        worker.turns_used += 1
-                        payload = event.get("result") or {}
-                        return _extract_agy_envelope_text(payload)
-            except Exception:
-                await self._close_worker()
-                raise
+            while True:
+                raw_line = await asyncio.wait_for(
+                    worker.proc.stdout.readline(),
+                    timeout=timeout_seconds,
+                )
+                if not raw_line:
+                    raise CLIProviderError("agy stream-json closed stdout unexpectedly.")
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("event") == "result":
+                    worker.turns_used += 1
+                    payload = event.get("result") or {}
+                    return _extract_agy_envelope_text(payload)
+        except Exception:
+            await self._close_worker()
+            raise
 
     async def warm_if_primary(self) -> None:
-        """Pre-warm `agy stream-json` sidecar at startup when agy_cli is the pinned primary."""
+        """Pre-warm `agy stream-json` sidecar + optional 1st-turn TLS/auth session on startup."""
         if _is_vercel() or os.getenv("PYTEST_CURRENT_TEST"):
             return
         if not is_agy_cli_enabled():
@@ -310,18 +331,26 @@ class AgyStreamPool:
             return
         model = os.getenv("PRIMARY_MODEL", "").strip() or os.getenv("AGY_MODEL", "default").strip() or "default"
         effort = os.getenv("AGY_EFFORT", "low").strip() or "low"
+        do_ping = os.getenv("AGY_PREWARM_PING", "true").strip().lower() not in {"0", "false", "no", "off"}
         lock = self._ensure_lock()
         async with lock:
             if self._worker is None or self._worker.proc.returncode is not None:
                 try:
                     schema_path = _ensure_sandbox_and_schema()
                     self._worker = await self._spawn_worker(model, effort, schema_path)
-                    logger.info("Pre-warmed agy_pool worker (model=%s, effort=%s)", model, effort)
+                    if do_ping:
+                        await self._send_turn_locked(self._worker, "Reply directly with {}", 30.0)
+                    logger.info(
+                        "Pre-warmed agy_pool worker (model=%s, effort=%s, ping=%s)",
+                        model,
+                        effort,
+                        do_ping,
+                    )
                 except Exception as exc:  # noqa: BLE001 — non-fatal pre-warm failure
                     logger.warning("agy_pool pre-warm skipped: %s", exc)
 
 
-agy_pool = AgyStreamPool()
+agy_pool = AgyStreamPool(max_turns_per_worker=30)
 
 
 async def call_agy_cli(
@@ -355,12 +384,12 @@ async def call_agy_cli(
         full_prompt,
         "--output-format",
         "json",
-        "--json-schema",
-        str(schema_path),
         "--disable-slash-commands",
         "--print-timeout",
         f"{int(timeout_seconds)}s",
     ]
+    if use_agy_json_schema():
+        cmd.extend(["--json-schema", str(schema_path)])
     if model and model != "default":
         cmd.extend(["--model", model])
     if effort:

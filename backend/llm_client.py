@@ -116,8 +116,8 @@ def _default_model_for(provider: str) -> str:
         return os.getenv("AGY_MODEL", "default").strip() or "default"
     if normalized == "opencode":
         return (
-            os.getenv("OPENCODE_MODEL", "opencode/deepseek-v4.1-flash-free").strip()
-            or "opencode/deepseek-v4.1-flash-free"
+            os.getenv("OPENCODE_MODEL", "opencode/hy4-flash-free").strip()
+            or "opencode/hy4-flash-free"
         )
     return ""
 

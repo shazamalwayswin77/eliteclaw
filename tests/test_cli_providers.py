@@ -308,7 +308,7 @@ async def test_run_subprocess_and_pool_pipe_safety_and_opencode_default(monkeypa
 
     providers = get_configured_providers()
     assert providers[0].name == "opencode"
-    assert providers[0].model == "opencode/deepseek-v4.1-flash-free"
+    assert providers[0].model == "opencode/hy4-flash-free"
 
     captured_kwargs: list[dict] = []
 
@@ -356,6 +356,7 @@ async def test_warm_agy_pool_runs_only_for_agy_primary(monkeypatch) -> None:
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.setenv("ENABLE_AGY_CLI", "true")
     monkeypatch.setenv("AGY_CLI_MODE", "pool")
+    monkeypatch.setenv("AGY_PREWARM_PING", "false")
 
     spawned: list[str] = []
 
@@ -400,7 +401,7 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
         seen_calls.append((request.method, request.url.path, body))
         if request.method == "POST" and request.url.path == "/api/session":
             assert body is not None
-            assert body["model"] == {"providerID": "opencode", "id": "deepseek-v4.1-flash-free"}
+            assert body["model"] == {"providerID": "opencode", "id": "hy4-flash-free"}
             return httpx.Response(200, json={"data": {"id": "ses_abc123"}})
         if request.method == "POST" and request.url.path == "/api/session/ses_abc123/generate":
             assert body is not None and "prompt" in body
@@ -423,7 +424,7 @@ async def test_opencode_direct_http_skips_reasoning_and_cleans_up_session(monkey
 
     meta = await extract_brief_components("App to create notes and manage tasks.")
     assert meta.provider == "opencode"
-    assert meta.model == "opencode/deepseek-v4.1-flash-free"
+    assert meta.model == "opencode/hy4-flash-free"
     assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
     assert [c[:2] for c in seen_calls] == [
         ("POST", "/api/session"),
@@ -541,3 +542,71 @@ def test_compact_cli_prompt_reduces_size_while_keeping_rules_and_request() -> No
     assert "CRITICAL RULES" in built
     assert "Build a timer CLI" in built
     assert len(built) < len(SYSTEM_PROMPT) + 500
+
+
+@pytest.mark.asyncio
+async def test_agy_without_json_schema_omits_flag_and_parses_fenced_response(monkeypatch) -> None:
+    import asyncio
+    from backend import cli_providers
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setenv("PRIMARY_PROVIDER", "agy_cli")
+    monkeypatch.setenv("ENABLE_AGY_CLI", "true")
+    monkeypatch.setenv("AGY_CLI_MODE", "pool")
+    monkeypatch.setenv("AGY_MODEL", "gemini-4-hydrogen-low")
+    monkeypatch.setenv("AGY_USE_JSON_SCHEMA", "false")
+
+    spawned_cmds: list[list[str]] = []
+
+    class FakeStdin:
+        def write(self, _data: bytes) -> None:
+            return None
+
+        async def drain(self) -> None:
+            return None
+
+        def is_closing(self) -> bool:
+            return False
+
+        def close(self) -> None:
+            return None
+
+    class FakeStdout:
+        async def readline(self) -> bytes:
+            ev = {
+                "event": "result",
+                "result": {
+                    "status": "SUCCESS",
+                    "response": "```json\n" + json.dumps(_sample_extraction_dict()) + "\n```",
+                },
+            }
+            return (json.dumps(ev) + "\n").encode("utf-8")
+
+    class FakeProc:
+        def __init__(self) -> None:
+            self.stdin = FakeStdin()
+            self.stdout = FakeStdout()
+            self.returncode = None
+
+        async def wait(self) -> int:
+            self.returncode = 0
+            return 0
+
+        def kill(self) -> None:
+            self.returncode = -9
+
+    async def fake_exec(*cmd, **_kwargs):
+        spawned_cmds.append(list(cmd))
+        return FakeProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    cli_providers.agy_pool._worker = None
+    try:
+        meta = await extract_brief_components("App to create notes and manage tasks.")
+        assert meta.provider == "agy_cli"
+        assert meta.model == "gemini-4-hydrogen-low"
+        assert "--json-schema" not in spawned_cmds[0]
+        assert meta.extraction.confirmed_items[0].quotes == ["create notes and manage tasks"]
+    finally:
+        await cli_providers.agy_pool._close_worker()
