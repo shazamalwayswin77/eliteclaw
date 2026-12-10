@@ -4,8 +4,18 @@
 
 - **Live Web App (GitHub Pages):** https://shazamalwayswin77.github.io/eliteclaw/
 - **Full-Stack VPS Mirror (Tailscale Funnel):** https://claw-vm.tail17a078.ts.net/
+- **3-Minute Demo Video (YouTube):** https://youtu.be/HVFvOX8yRf0
 - **Source Repository:** https://github.com/shazamalwayswin77/eliteclaw
 - **License:** [MIT](LICENSE)
+
+---
+
+## 3-Minute Demo Walkthrough (For Judges)
+
+> [!TIP]
+> **▶ [Watch the 3:03 Round 2 Demo on YouTube](https://youtu.be/HVFvOX8yRf0)** — Quick guided tour covering live quote extraction, conflict detection, deterministic grounding gates (`verifier.py` + `auditor.py`), VPS CLI + OpenCode failover, CI checks (`59 passed`), and the Round 3 roadmap.
+
+[![Watch BriefReady Round 2 Demo Video on YouTube](https://i.ytimg.com/vi/HVFvOX8yRf0/maxres1.jpg)](https://youtu.be/HVFvOX8yRf0)
 
 ---
 
