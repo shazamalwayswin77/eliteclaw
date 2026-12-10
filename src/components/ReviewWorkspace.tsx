@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Copy, FileCode2, FileText, MessageSquare } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  FileCode2,
+  FileText,
+  MessageSquare,
+} from "lucide-react";
 import {
   formatClientMessage,
   formatDevSpecMarkdown,
@@ -57,6 +65,11 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
   const openQuestionsCount = workspace.questions.filter(
     (q) => !q.linked_gap_id || !workspace.userDecisions[q.linked_gap_id]
   ).length;
+
+  function switchTab(tab: WorkspaceTab) {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function handleSelectSpanItem(itemId: string) {
     setActiveTab("review");
@@ -153,8 +166,8 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
   return (
     <div className="min-h-screen bg-[#F7F6F2] flex flex-col">
       <header className="sticky top-0 z-30 border-b border-[#E7E5DF] bg-white/95 backdrop-blur-sm">
-        <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <BrandIdentity compact />
 
             <span className="hidden sm:inline-block h-4 w-px bg-[#E7E5DF]" />
@@ -168,7 +181,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
               New Request
             </button>
 
-            <div className="hidden xl:flex items-center gap-2 text-[13px] text-[#57554E] br-nums">
+            <div className="hidden 2xl:flex items-center gap-2 text-[13px] text-[#57554E] br-nums">
               <span>
                 {coverage.covered_areas}/{coverage.total_areas} areas covered
               </span>
@@ -187,6 +200,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
             <GitHubRepoLink compact />
             <button
               type="button"
+              title="Copy Client Message"
               onClick={() => handleCopy("client")}
               className="br-btn rounded-[9px] border border-[#E7E5DF] bg-[#FAF9F6] px-3 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -195,11 +209,12 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
               ) : (
                 <MessageSquare className="w-3.5 h-3.5 text-[#57554E]" />
               )}
-              <span>{copiedKind === "client" ? "Copied!" : "Copy Client Message"}</span>
+              <span>{copiedKind === "client" ? "Copied!" : "Client Msg"}</span>
             </button>
 
             <button
               type="button"
+              title="Copy Full Brief"
               onClick={() => handleCopy("brief")}
               className="br-btn rounded-[9px] border border-[#E7E5DF] bg-[#FAF9F6] px-3 py-1.5 text-[13px] font-medium text-[#141413] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -208,11 +223,12 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
               ) : (
                 <FileText className="w-3.5 h-3.5 text-[#57554E]" />
               )}
-              <span>{copiedKind === "brief" ? "Copied!" : "Copy Full Brief"}</span>
+              <span>{copiedKind === "brief" ? "Copied!" : "Full Brief"}</span>
             </button>
 
             <button
               type="button"
+              title="Copy Engineering SPEC.md"
               onClick={() => handleCopy("spec")}
               className="br-btn rounded-[9px] bg-[#141413] px-3.5 py-1.5 text-[13px] font-medium text-[#F7F6F2] hover:bg-[#262624] inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -229,7 +245,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
 
       <main className="flex-1 max-w-[1260px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5 lg:sticky lg:top-18 self-start">
+          <div className="lg:col-span-5 lg:sticky lg:top-20 self-start">
             <EvidenceSourcePane
               segments={workspace.baseResult.highlight_segments}
               decisionAreas={decisionAreas}
@@ -242,17 +258,17 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
             />
           </div>
 
-          <div className="lg:col-span-7 br-card overflow-hidden">
+          <div className="lg:col-span-7 br-card">
             <div
               role="tablist"
               aria-label="Workspace views"
-              className="border-b border-[#E7E5DF] bg-[#FAF9F6] px-3 sm:px-4 pt-3 flex items-center gap-1 overflow-x-auto"
+              className="lg:sticky lg:top-14 z-20 rounded-t-[16px] border-b border-[#E7E5DF] bg-[#FAF9F6] px-3 sm:px-4 pt-3 flex items-center gap-1 overflow-x-auto"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "review"}
-                onClick={() => setActiveTab("review")}
+                onClick={() => switchTab("review")}
                 className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
                   activeTab === "review"
                     ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
@@ -275,7 +291,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "deliverables"}
-                onClick={() => setActiveTab("deliverables")}
+                onClick={() => switchTab("deliverables")}
                 className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
                   activeTab === "deliverables"
                     ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
@@ -292,7 +308,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "questions"}
-                onClick={() => setActiveTab("questions")}
+                onClick={() => switchTab("questions")}
                 className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
                   activeTab === "questions"
                     ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
@@ -309,7 +325,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "brief"}
-                onClick={() => setActiveTab("brief")}
+                onClick={() => switchTab("brief")}
                 className={`px-3.5 py-2.5 text-[13.5px] rounded-t-[10px] border transition-colors inline-flex items-center gap-2 shrink-0 cursor-pointer ${
                   activeTab === "brief"
                     ? "bg-white border-[#E7E5DF] border-b-white -mb-px font-semibold text-[#141413]"
@@ -322,17 +338,57 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
 
             <div className="p-5 sm:p-6 bg-white">
               {activeTab === "review" && (
-                <ReviewConflictsTab
-                  confirmedItems={workspace.baseResult.confirmed_items}
-                  unclearItems={workspace.baseResult.unclear_items}
-                  missingDecisions={workspace.baseResult.missing_decisions}
-                  conflicts={workspace.baseResult.conflicts}
-                  userDecisions={workspace.userDecisions}
-                  activeItemId={activeItemId}
-                  onHoverItem={setActiveItemId}
-                  onResolve={handleResolve}
-                  onUnlock={handleUnlock}
-                />
+                <>
+                  <ReviewConflictsTab
+                    confirmedItems={workspace.baseResult.confirmed_items}
+                    unclearItems={workspace.baseResult.unclear_items}
+                    missingDecisions={workspace.baseResult.missing_decisions}
+                    conflicts={workspace.baseResult.conflicts}
+                    userDecisions={workspace.userDecisions}
+                    activeItemId={activeItemId}
+                    onHoverItem={setActiveItemId}
+                    onResolve={handleResolve}
+                    onUnlock={handleUnlock}
+                  />
+
+                  {coverage.open_blockers === 0 && (
+                    <div className="mt-6 br-subcard border-[#BBF7D0] bg-[#ECFDF5]/65 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[14.5px] font-semibold text-[#141413]">
+                          All open decisions resolved
+                        </p>
+                        <p className="mt-0.5 text-[13.5px] text-[#57554E]">
+                          Linked deliverables are unblocked and draft brief fields have updated
+                          from &ldquo;To be confirmed&rdquo;.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab("deliverables");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="br-btn rounded-[9px] border border-[#E7E5DF] bg-white px-3.5 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#FAF9F6] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>View Deliverables</span>
+                          <ArrowRight className="w-3.5 h-3.5 br-arrow" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab("brief");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="br-btn rounded-[9px] bg-[#141413] px-3.5 py-2 text-[13px] font-medium text-[#F7F6F2] hover:bg-[#262624] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Open Editable Brief</span>
+                          <ArrowRight className="w-3.5 h-3.5 br-arrow" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               {activeTab === "deliverables" && (
@@ -448,7 +504,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
               )}
             </div>
 
-            <div className="border-t border-[#ECEAE4] bg-[#FAF9F6] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-b-[16px] border-t border-[#ECEAE4] bg-[#FAF9F6] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-[13px] text-[#57554E]">
                 All edits and <span className="font-medium text-[#1E40AF]">User-Decided</span> locks
                 sync across copy exports immediately.
