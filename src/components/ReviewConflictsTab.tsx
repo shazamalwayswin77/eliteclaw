@@ -167,7 +167,7 @@ export function ReviewConflictsTab({
                   id={`review-card-${cf.id}`}
                   onMouseEnter={() => onHoverItem(cf.id)}
                   onMouseLeave={() => onHoverItem(null)}
-                  className={`br-subcard p-4 sm:p-5 transition-all ${
+                  className={`br-subcard p-4 sm:p-5 transition-[box-shadow,border-color] duration-150 ${
                     resolved
                       ? "border-[#BFDBFE]"
                       : "border-[#F5C2C0]"
@@ -249,7 +249,7 @@ export function ReviewConflictsTab({
                   id={`review-card-${item.id}`}
                   onMouseEnter={() => onHoverItem(item.id)}
                   onMouseLeave={() => onHoverItem(null)}
-                  className={`br-subcard p-4 transition-all ${
+                  className={`br-subcard p-4 transition-[box-shadow,border-color] duration-150 ${
                     isActive ? "ring-2 ring-[#1D4ED8]/35 border-[#93C5FD]" : ""
                   }`}
                 >
@@ -310,7 +310,7 @@ export function ReviewConflictsTab({
                   id={`review-card-${item.id}`}
                   onMouseEnter={() => onHoverItem(item.id)}
                   onMouseLeave={() => onHoverItem(null)}
-                  className={`br-subcard p-4 sm:p-5 transition-all ${
+                  className={`br-subcard p-4 sm:p-5 transition-[box-shadow,border-color] duration-150 ${
                     resolved ? "border-[#BFDBFE]" : ""
                   } ${isActive ? "ring-2 ring-[#1D4ED8]/35" : ""}`}
                 >
@@ -402,7 +402,7 @@ export function ReviewConflictsTab({
                   id={`review-card-${item.id}`}
                   onMouseEnter={() => onHoverItem(item.id)}
                   onMouseLeave={() => onHoverItem(null)}
-                  className={`br-subcard p-4 sm:p-5 transition-all ${
+                  className={`br-subcard p-4 sm:p-5 transition-[box-shadow,border-color] duration-150 ${
                     resolved ? "border-[#BFDBFE]" : ""
                   } ${isActive ? "ring-2 ring-[#1D4ED8]/35" : ""}`}
                 >

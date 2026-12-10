@@ -59,8 +59,8 @@ export function IntakeView({
       return;
     }
     setLoadingStepIndex(0);
-    const t1 = setTimeout(() => setLoadingStepIndex(1), 2200);
-    const t2 = setTimeout(() => setLoadingStepIndex(2), 6200);
+    const t1 = setTimeout(() => setLoadingStepIndex(1), 1200);
+    const t2 = setTimeout(() => setLoadingStepIndex(2), 3600);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -191,7 +191,7 @@ export function IntakeView({
             >
               <div className="h-1.5 w-full rounded-full bg-[#E7E5DF] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#141413] transition-all duration-500 ease-out"
+                  className="h-full rounded-full bg-[#141413] transition-[width] duration-500 ease-out"
                   style={{ width: `${activePercent}%` }}
                 />
               </div>

@@ -29,6 +29,14 @@ export default function RootLayout({
       lang="en"
       className={`${inter.variable} ${sourceSerif.variable}`}
     >
+      <head>
+        <link rel="dns-prefetch" href="https://claw-vm.tail17a078.ts.net" />
+        <link
+          rel="preconnect"
+          href="https://claw-vm.tail17a078.ts.net"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className="min-h-screen bg-[#F7F6F2] text-[#141413]">
         {children}
       </body>

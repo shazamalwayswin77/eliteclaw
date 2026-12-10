@@ -15,7 +15,10 @@ export default function HomePage() {
   const [apiOrigin, setApiOrigin] = useState("");
 
   useEffect(() => {
-    setApiOrigin(resolveApiOrigin());
+    const resolved = resolveApiOrigin();
+    setApiOrigin(resolved);
+    // Warm DNS + TLS + HTTP/2 tunnel while the user reads or pastes a request
+    fetch(buildApiUrl("/api/health", resolved), { method: "GET" }).catch(() => {});
   }, []);
 
   async function runAnalyzeEndpoint(path: string, requestText: string, offline: boolean) {

@@ -165,7 +165,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-[#E7E5DF] bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-[#E7E5DF] bg-white">
         <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <BrandIdentity compact />

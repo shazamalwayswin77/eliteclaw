@@ -119,7 +119,7 @@ export function EvidenceSourcePane({
                     onSelectItem(primaryId);
                   }
                 }}
-                className={`rounded-[3px] px-0.5 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+                className={`rounded-[3px] px-0.5 transition-colors duration-100 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
                   isActive ? styleSet.active : styleSet.base
                 }`}
               >
@@ -160,7 +160,7 @@ export function EvidenceSourcePane({
 
         <div className="mt-3 h-1.5 w-full rounded-full bg-[#ECEAE4] overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#16A34A] transition-all duration-300"
+            className="h-full rounded-full bg-[#16A34A] transition-[width] duration-300"
             style={{ width: `${coveragePct}%` }}
           />
         </div>
