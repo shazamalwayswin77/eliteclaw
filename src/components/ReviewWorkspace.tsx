@@ -19,7 +19,7 @@ import type {
   QuestionPriority,
   WorkspaceState,
 } from "@/lib/types";
-import { BrandMark } from "./BrandMark";
+import { BrandIdentity, GitHubRepoLink } from "./BrandMark";
 import { DeliverablesTab } from "./DeliverablesTab";
 import { EditableBriefTab } from "./EditableBriefTab";
 import { EvidenceSourcePane } from "./EvidenceSourcePane";
@@ -155,12 +155,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
       <header className="sticky top-0 z-30 border-b border-[#E7E5DF] bg-white/95 backdrop-blur-sm">
         <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <BrandMark size={24} />
-              <span className="text-[15px] font-semibold tracking-tight text-[#141413]">
-                BriefReady
-              </span>
-            </div>
+            <BrandIdentity compact />
 
             <span className="hidden sm:inline-block h-4 w-px bg-[#E7E5DF]" />
 
@@ -173,7 +168,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
               New Request
             </button>
 
-            <div className="hidden md:flex items-center gap-2 text-[13px] text-[#57554E] br-nums">
+            <div className="hidden xl:flex items-center gap-2 text-[13px] text-[#57554E] br-nums">
               <span>
                 {coverage.covered_areas}/{coverage.total_areas} areas covered
               </span>
@@ -189,6 +184,7 @@ export function ReviewWorkspace({ initialResult, onStartNew }: ReviewWorkspacePr
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <GitHubRepoLink compact />
             <button
               type="button"
               onClick={() => handleCopy("client")}

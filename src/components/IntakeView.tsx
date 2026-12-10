@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowRight, Check, Loader2, ShieldCheck } from "lucide-react";
-import { BrandMark } from "./BrandMark";
+import { BrandIdentity, GitHubRepoLink } from "./BrandMark";
 
 interface IntakeViewProps {
   initialText?: string;
@@ -115,15 +115,13 @@ export function IntakeView({
     <div className="min-h-screen br-studio-ground flex flex-col">
       <header className="border-b border-[#E7E5DF] bg-[#F7F6F2]/95">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <BrandMark size={26} />
-            <span className="text-[15px] font-semibold tracking-tight text-[#141413]">
-              BriefReady
+          <BrandIdentity />
+          <div className="flex items-center gap-3.5">
+            <span className="text-[13px] text-[#57554E] hidden md:inline">
+              Evidence-backed requirement review
             </span>
+            <GitHubRepoLink />
           </div>
-          <span className="text-[13px] text-[#57554E] hidden sm:inline">
-            Evidence-backed requirement review
-          </span>
         </div>
       </header>
 
