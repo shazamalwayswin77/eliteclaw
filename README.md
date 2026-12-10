@@ -48,7 +48,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
    - **Quote Gate:** Every quoted claim from the LLM is deterministically matched back to exact character spans `[start:end]` in `source_text`; fabricated quotes are downgraded (`downgraded_from_confirmed = True`) and duplicate spans deduplicated.
    - **Draft Brief Grounding Gate:** `_normalize_draft_brief` + `_is_brief_field_grounded` verify every non-`"To be confirmed"` structured brief field against `source_text` and verified `confirmed_items` (including numeric & timeline checks). Any hallucinated field (e.g., `"5 pages"` or `"2 weeks"` on `"Build a modern website quickly"`) is deterministically reset to `"To be confirmed"` and logged under `verification_log.ungrounded_brief_fields`.
 2. **Strict Provenance Separation (`CONFIRMED_SCOPE` vs. `USER_DECIDED` vs. `To be confirmed`):**
-   - Locking a Quick Choice pill or inline decision sets deliverable status cleanly to `USER_DECIDED` (indigo badge) rather than masquerading as verbatim source scope, and updates matching `"To be confirmed"` brief fields deterministically via `brief_field`.
+   - Locking a Quick Choice pill or inline decision sets deliverable status cleanly to `USER_DECIDED` (Deep Cobalt badge) rather than masquerading as verbatim source scope, and updates matching `"To be confirmed"` brief fields deterministically via `brief_field`.
 3. **Explicit Opt-In Rule-Based Fallback (`backend/rule_scanner.py`, `POST /api/analyze/offline`):**
    - `/api/analyze` fails loudly with HTTP `502` on provider outage—never fabricating a brief silently. When a `502` or network failure occurs, users get an explicit **`Run Rule-Based Scan (AI Offline)`** button that flags exact vague words (`modern`, `simple`, `quickly`, `ASAP`) and essential gaps while keeping unstated fields `"To be confirmed"`.
 4. **Abuse Protection & 24/7 VPS Routing (`api/index.py`, `backend/cli_providers.py`):**
@@ -62,7 +62,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
 - **Plain Summary → Structured Accessible Brief + Grounding Gate:** Added 6 explicit `<textarea>` spec sections with `htmlFor`/`id`, amber `To be confirmed` markers, provenance separation (**Verified · User-Decided · To be confirmed**), and deterministic source grounding enforcement.
 - **Single Text Inputs → 1-Click Quick Choices & Live Blocker Countdown:** Added trade-off option pills right inside cards and live open-blocker countdown on the Review tab.
 - **Short-Prompt Single Deliverable → Multi-Workstream Deliverable Checklist:** Prompts emit `3–5` deliverables mapped to individual blockers even on short prompts.
-- **Resilient Hosting & Opt-In Recovery:** Added 24/7 VPS `agy_cli` pool + OpenCode v2 HTTP fallback, rate limiting (`429`), system monospace font fix, clean landing page (removed debug tunnel bar), and opt-in offline rule-based scan on `502`.
+- **Resilient Hosting & Opt-In Recovery:** Added 24/7 VPS `agy_cli` pool + OpenCode v2 HTTP fallback, rate limiting (`429`), permanent HTTPS endpoint via Tailscale Funnel (`https://claw-vm.tail17a078.ts.net/`), warm editorial studio UI (`by EliteClaw` + direct GitHub repository link), and opt-in offline rule-based scan on `502`.
 
 ---
 
@@ -92,7 +92,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
 ### Automated Verification Suite
 
 - **Backend unit, API, rate-limit, offline scan & prompt-coverage suite (`python -m pytest -q`):** **`55 passed`** across all 7 test modules (`tests/test_api.py`, `tests/test_auditor.py`, `tests/test_bridge.py`, `tests/test_cli_providers.py`, `tests/test_llm_client.py`, `tests/test_prompt_coverage.py`, `tests/test_verifier.py`), covering quote verification, Draft Brief grounding resets, HTTP `429` throttling, `POST /api/analyze/offline`, `"To be confirmed"` normalization, and honest `502`/`503` failure paths.
-- **Frontend type-check, provenance & production build:** `npx tsc --noEmit`, Node TypeScript checks (`ALL_5_FIXES_VERIFIED_OK`, `USER_DECIDED_PROVENANCE_OK`), and `GITHUB_PAGES=true npm run build` all exited `0`.
+- **Frontend type-check, provenance & production builds:** `npx tsc --noEmit`, `GITHUB_PAGES=true npm run build`, VPS `next build`, and live Tailscale Funnel public-edge checks (`GET /`, `GET /api/health`, `POST /api/analyze` `200 OK` with `Cors: https://shazamalwayswin77.github.io`) all succeeded.
 
 ### Live End-to-End Prompt Test Matrix (Executed Against VPS Backend)
 
@@ -110,7 +110,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
 
 1. **Strict Output Schema + Double Grounding Gates** (`backend/schemas.py`, `backend/verifier.py`, `backend/auditor.py`).
 2. **Safe Timeout, Per-IP Rate Limit (`429`), Failover & Opt-In Rule Scan** (`backend/llm_client.py`, `backend/rule_scanner.py`, `api/index.py`).
-3. **Accessible Beginner Review UX, `USER_DECIDED` Provenance & Prompt-Coverage Tests** (`IntakeView`, `ReviewConflictsTab`, `DeliverablesTab`, `EditableBriefTab`, `tests/test_prompt_coverage.py`).
+3. **Accessible Beginner Review UX, `USER_DECIDED` Provenance & Prompt-Coverage Tests** (`BrandMark`, `IntakeView`, `ReviewConflictsTab`, `DeliverablesTab`, `EditableBriefTab`, `tests/test_prompt_coverage.py`).
 
 ---
 
@@ -128,7 +128,7 @@ Next.js Static Export (GitHub Pages) / Production Next Server (VPS :3090)
 ### Known Limitations (Round 2)
 - Single-session browser state (export via Client Message / Full Brief `.md` / `SPEC.md`).
 - Single-message intake per analysis run.
-- Quick Tunnel hostnames reset if the tunnel daemon restarts (resolved long-term by binding a custom DNS hostname).
+- Single-VPS CLI inference queue (`AgyStreamPool` serializes concurrent live requests through `asyncio.Lock` for zero-budget Round 2 hosting; production multi-tenant traffic switches via `.env` to pooled HTTP APIs in `backend/llm_client.py`).
 
 ### Planned Round 3 Improvements
 1. **Persistent Project Memory:** Store analyzed briefs, locked decisions, and revision history in a lightweight database (`SQLite` / `Postgres`).
