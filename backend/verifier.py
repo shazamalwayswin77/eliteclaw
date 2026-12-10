@@ -36,6 +36,39 @@ _KIND_PRECEDENCE: dict[HighlightKind, int] = {
     "UNCLEAR": 2,
     "CONFLICT": 3,
 }
+_PURE_VAGUE_TOKENS = frozenset(
+    {
+        "modern",
+        "simple",
+        "quickly",
+        "asap",
+        "fast",
+        "soon",
+        "urgent",
+        "urgently",
+        "clean",
+        "affordable",
+        "cheap",
+        "flexible",
+        "smart",
+        "nice",
+        "good",
+        "great",
+        "intuitive",
+        "seamless",
+        "user-friendly",
+        "sleek",
+        "minimal",
+        "responsive",
+        "scalable",
+    }
+)
+
+
+def _is_purely_vague_quote(quote: str) -> bool:
+    words = [w.strip(".,!?:;\"'()[]{}-").lower() for w in quote.split()]
+    tokens = [w for w in words if w]
+    return bool(tokens) and all(tok in _PURE_VAGUE_TOKENS for tok in tokens)
 
 
 @dataclass(frozen=True)
@@ -285,11 +318,12 @@ def verify_extraction(
     for item in extraction.confirmed_items:
         matched: list[QuoteSpan] = []
         seen_in_item: set[tuple[int, int]] = set()
+        candidate_used = set(used_spans)
         for q in item.quotes:
             if not q or not q.strip():
                 continue
             total_quotes_proposed += 1
-            span = verify_quote_span(source_text, q, used_spans=used_spans)
+            span = verify_quote_span(source_text, q, used_spans=candidate_used)
             if span is None:
                 rejected_quotes.append(q.strip())
                 continue
@@ -297,19 +331,50 @@ def verify_extraction(
             verified_quotes_count += 1
             if coords not in seen_in_item:
                 seen_in_item.add(coords)
-                used_spans.add(coords)
-                confirmed_coords.add(coords)
+                candidate_used.add(coords)
                 matched.append(span)
+
+        if matched and all(_is_purely_vague_quote(sp.quote) for sp in matched):
+            downgraded_items_count += 1
+            for sp in matched:
+                coords = (sp.start, sp.end)
+                used_spans.add(coords)
                 span_records.append(
                     _SpanRecord(
-                        start=span.start,
-                        end=span.end,
+                        start=sp.start,
+                        end=sp.end,
+                        kind="UNCLEAR",
+                        item_id=item.id,
+                    )
+                )
+            quoted_terms = ", ".join(f"'{sp.quote}'" for sp in matched)
+            verified_unclear.append(
+                UnclearItem(
+                    id=item.id,
+                    title=item.title,
+                    why_unclear=(
+                        f"Quoted wording contains only subjective terms ({quoted_terms}) "
+                        "and must be clarified before treating as confirmed scope."
+                    ),
+                    area=item.area,
+                    area_id=item.area_id,
+                    spans=matched,
+                    downgraded_from_confirmed=True,
+                )
+            )
+        elif matched:
+            for sp in matched:
+                coords = (sp.start, sp.end)
+                used_spans.add(coords)
+                confirmed_coords.add(coords)
+                span_records.append(
+                    _SpanRecord(
+                        start=sp.start,
+                        end=sp.end,
                         kind="CONFIRMED",
                         item_id=item.id,
                     )
                 )
-
-        if matched:
             verified_confirmed.append(
                 ConfirmedItem(
                     id=item.id,

@@ -193,3 +193,44 @@ def test_overlapping_highlight_segments_precedence_and_lossless_text() -> None:
 
     conflict_seg = next(s for s in segments if s.start == 25 and s.end == 30)
     assert conflict_seg.item_ids == ["c_1", "unc_1", "conf_1"]
+
+
+
+def test_downgrades_purely_vague_confirmed_quote_to_unclear() -> None:
+    src = "Build a modern website quickly"
+    extraction = LLMExtractionResult(
+        decision_areas=[],
+        confirmed_items=[
+            RawConfirmedItem(
+                id="conf_real",
+                title="Website deliverable",
+                detail="Deliverable is a website",
+                area="Scope",
+                quotes=["website"],
+            ),
+            RawConfirmedItem(
+                id="conf_vague",
+                title="Modern look",
+                detail="Must look modern",
+                area="Design",
+                quotes=["modern"],
+            ),
+        ],
+        unclear_items=[],
+        missing_decisions=[],
+        conflicts=[],
+        deliverables=[],
+        client_questions=[],
+        draft_brief=DraftBrief(summary="Build a website"),
+    )
+
+    outcome = verify_extraction(src, extraction)
+    assert [c.id for c in outcome.confirmed_items] == ["conf_real"]
+    assert outcome.downgraded_items_count == 1
+    assert any(
+        u.id == "conf_vague" and u.downgraded_from_confirmed and u.spans[0].quote == "modern"
+        for u in outcome.unclear_items
+    )
+    seg_by_text = {seg.text: seg.kind for seg in outcome.highlight_segments}
+    assert seg_by_text["website"] == "CONFIRMED"
+    assert seg_by_text["modern"] == "UNCLEAR"
