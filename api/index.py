@@ -20,7 +20,7 @@ _ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(_ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(_ROOT_DIR))
 
-if not os.getenv("PYTEST_CURRENT_TEST"):
+if "pytest" not in sys.modules:
     load_dotenv(_ROOT_DIR / ".env")
 
 from backend.auditor import build_verified_response  # noqa: E402
